@@ -1,0 +1,13 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 1,
+  "metrics": [
+    {
+      "name": "m",
+      "alias": 1,
+      "datatype": "INT64",
+      "timestamp": 1700000000000,
+      "value": 9223372036854775807
+    }
+  ]
+}

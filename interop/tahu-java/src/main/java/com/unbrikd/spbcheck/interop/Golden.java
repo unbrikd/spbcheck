@@ -1,0 +1,294 @@
+package com.unbrikd.spbcheck.interop;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
+import java.math.BigInteger;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Base64;
+import java.util.Date;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+import org.eclipse.tahu.message.SparkplugBPayloadDecoder;
+import org.eclipse.tahu.message.SparkplugBPayloadEncoder;
+import org.eclipse.tahu.message.model.Metric;
+import org.eclipse.tahu.message.model.Metric.MetricBuilder;
+import org.eclipse.tahu.message.model.MetricDataType;
+import org.eclipse.tahu.message.model.PropertyDataType;
+import org.eclipse.tahu.message.model.PropertySet;
+import org.eclipse.tahu.message.model.PropertySet.PropertySetBuilder;
+import org.eclipse.tahu.message.model.PropertyValue;
+import org.eclipse.tahu.message.model.SparkplugBPayload;
+import org.eclipse.tahu.model.MetricDataTypeMap;
+
+/**
+ * Converts between Tahu payloads and the spbcheck golden JSON form (docs/golden.md).
+ *
+ * <p>
+ * Datatype names are upper case (INT8, UINT64, ...). Bytes are {"base64": ...}, non-finite floats are
+ * {"float": "nan" | "inf" | "-inf"}, integers are exact.
+ */
+final class Golden {
+
+	private static final ObjectMapper JSON = new ObjectMapper();
+	private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
+
+	private Golden() {
+	}
+
+	/**
+	 * Prints {"file": ..., "payload": {...}} or {"file": ..., "error": ...} per file. With
+	 * {@code --datatypes FILE} first, metrics without a wire datatype take theirs from that
+	 * map ({"aliases": {"1": "FLOAT"}, "names": {...}}), as from a birth.
+	 */
+	static void decode(String[] args) throws IOException {
+		MetricDataTypeMap types = null;
+		String[] files = args;
+		if (args.length >= 2 && args[0].equals("--datatypes")) {
+			types = datatypes(Path.of(args[1]));
+			files = java.util.Arrays.copyOfRange(args, 2, args.length);
+		}
+		for (String file : files) {
+			ObjectNode line = NODES.objectNode().put("file", Path.of(file).getFileName().toString());
+			try {
+				byte[] data = Files.readAllBytes(Path.of(file));
+				SparkplugBPayload payload = new SparkplugBPayloadDecoder().buildFromByteArray(data, types);
+				line.set("payload", toJson(payload));
+				// Tahu drops metrics it cannot decode instead of failing; report that explicitly.
+				int wire = org.eclipse.tahu.protobuf.SparkplugBProto.Payload.parseFrom(data).getMetricsCount();
+				if (wire != payload.getMetrics().size()) {
+					line.put("dropped_metrics", wire - payload.getMetrics().size());
+				}
+			} catch (Exception e) {
+				line.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+			}
+			System.out.println(JSON.writeValueAsString(line));
+		}
+	}
+
+	/** Encodes each IN/*.json case with Tahu into OUT/*.bin. */
+	static void encode(Path in, Path out) throws Exception {
+		Files.createDirectories(out);
+		try (Stream<Path> files = Files.list(in)) {
+			for (Path file : files.filter(p -> p.toString().endsWith(".json")).sorted().toList()) {
+				JsonNode node = JSON.readTree(file.toFile());
+				if (!node.has("metrics")) {
+					continue; // not a payload case (e.g. invalid.json)
+				}
+				String name = file.getFileName().toString().replaceAll("\\.json$", ".bin");
+				Files.write(out.resolve(name), new SparkplugBPayloadEncoder().getBytes(fromJson(node), false));
+			}
+		}
+	}
+
+	// -- Tahu -> JSON ----------------------------------------------------------------------------
+
+	static ObjectNode toJson(SparkplugBPayload payload) {
+		ObjectNode result = NODES.objectNode();
+		if (payload.getTimestamp() != null) {
+			result.put("timestamp", payload.getTimestamp().getTime());
+		}
+		if (payload.getSeq() != null) {
+			result.put("seq", payload.getSeq());
+		}
+		if (payload.getUuid() != null) {
+			result.put("uuid", payload.getUuid());
+		}
+		if (payload.getBody() != null) {
+			result.set("body", bytes(payload.getBody()));
+		}
+		ArrayNode metrics = result.putArray("metrics");
+		for (Metric metric : payload.getMetrics()) {
+			ObjectNode item = metrics.addObject();
+			if (metric.getName() != null) {
+				item.put("name", metric.getName());
+			}
+			if (metric.getAlias() != null) {
+				item.put("alias", metric.getAlias());
+			}
+			if (metric.getDataType() != null) {
+				item.put("datatype", metric.getDataType().toString().toUpperCase());
+			}
+			if (metric.getTimestamp() != null) {
+				item.put("timestamp", metric.getTimestamp().getTime());
+			}
+			if (metric.isNull()) {
+				item.put("is_null", true);
+			} else {
+				item.set("value", value(metric.getDataType(), metric.getValue()));
+			}
+			if (Boolean.TRUE.equals(metric.isHistorical())) {
+				item.put("is_historical", true);
+			}
+			if (Boolean.TRUE.equals(metric.isTransient())) {
+				item.put("is_transient", true);
+			}
+			PropertySet properties = metric.getProperties();
+			if (properties != null && !properties.getNames().isEmpty()) {
+				ObjectNode props = item.putObject("properties");
+				for (String key : properties.getNames().stream().sorted().toList()) {
+					props.set(key, plain(properties.getPropertyValue(key).getValue()));
+				}
+			}
+		}
+		return result;
+	}
+
+	private static JsonNode value(MetricDataType type, Object value) {
+		if (value instanceof Date date) {
+			return NODES.numberNode(date.getTime());
+		}
+		if (type == MetricDataType.UInt8 || type == MetricDataType.Int8 || type == MetricDataType.Int16) {
+			return NODES.numberNode(((Number) value).longValue());
+		}
+		return plain(value);
+	}
+
+	private static JsonNode plain(Object value) {
+		if (value == null) {
+			return NODES.nullNode();
+		}
+		if (value instanceof byte[] data) {
+			return bytes(data);
+		}
+		if (value instanceof Float f) {
+			return f.isNaN() || f.isInfinite() ? special(f.doubleValue()) : NODES.numberNode(f.doubleValue());
+		}
+		if (value instanceof Double d) {
+			return d.isNaN() || d.isInfinite() ? special(d) : NODES.numberNode(d);
+		}
+		if (value instanceof BigInteger big) {
+			return NODES.numberNode(big);
+		}
+		if (value instanceof Number number) {
+			return NODES.numberNode(number.longValue());
+		}
+		if (value instanceof Boolean bool) {
+			return NODES.booleanNode(bool);
+		}
+		return NODES.textNode(value.toString());
+	}
+
+	private static ObjectNode special(double value) {
+		return NODES.objectNode().put("float", Double.isNaN(value) ? "nan" : value > 0 ? "inf" : "-inf");
+	}
+
+	private static ObjectNode bytes(byte[] data) {
+		return NODES.objectNode().put("base64", Base64.getEncoder().encodeToString(data));
+	}
+
+	// -- JSON -> Tahu ----------------------------------------------------------------------------
+
+	static SparkplugBPayload fromJson(JsonNode node) throws Exception {
+		SparkplugBPayload payload = new SparkplugBPayload.SparkplugBPayloadBuilder().createPayload();
+		if (node.has("timestamp")) {
+			payload.setTimestamp(new Date(node.get("timestamp").asLong()));
+		}
+		if (node.has("seq")) {
+			payload.setSeq(node.get("seq").asLong());
+		}
+		if (node.has("uuid")) {
+			payload.setUuid(node.get("uuid").asText());
+		}
+		for (JsonNode item : node.get("metrics")) {
+			MetricDataType type = datatype(item.get("datatype").asText());
+			Object value = item.path("is_null").asBoolean(false) ? null : toJava(type, item.get("value"));
+			MetricBuilder builder = new MetricBuilder(item.has("name") ? item.get("name").asText() : null, type, value)
+					.timestamp(item.has("timestamp") ? new Date(item.get("timestamp").asLong()) : null);
+			if (item.has("alias")) {
+				builder.alias(item.get("alias").asLong());
+			}
+			if (item.path("is_historical").asBoolean(false)) {
+				builder.isHistorical(true);
+			}
+			if (item.path("is_transient").asBoolean(false)) {
+				builder.isTransient(true);
+			}
+			if (item.has("properties")) {
+				PropertySetBuilder props = new PropertySetBuilder();
+				Iterator<Map.Entry<String, JsonNode>> fields = item.get("properties").fields();
+				while (fields.hasNext()) {
+					Map.Entry<String, JsonNode> field = fields.next();
+					props.addProperty(field.getKey(), property(field.getValue()));
+				}
+				builder.properties(props.createPropertySet());
+			}
+			payload.addMetric(builder.createMetric());
+		}
+		return payload;
+	}
+
+	private static PropertyValue<PropertyDataType> property(JsonNode value) throws Exception {
+		if (value.isBoolean()) {
+			return new PropertyValue<>(PropertyDataType.Boolean, value.asBoolean());
+		}
+		if (value.isIntegralNumber()) {
+			return new PropertyValue<>(PropertyDataType.Int64, value.asLong());
+		}
+		if (value.isNumber()) {
+			return new PropertyValue<>(PropertyDataType.Double, value.asDouble());
+		}
+		return new PropertyValue<>(PropertyDataType.String, value.asText());
+	}
+
+	private static Object toJava(MetricDataType type, JsonNode value) {
+		if (value.isObject() && value.has("base64")) {
+			return Base64.getDecoder().decode(value.get("base64").asText());
+		}
+		double special = Double.NaN;
+		boolean isSpecial = value.isObject() && value.has("float");
+		if (isSpecial) {
+			special = switch (value.get("float").asText()) {
+				case "inf" -> Double.POSITIVE_INFINITY;
+				case "-inf" -> Double.NEGATIVE_INFINITY;
+				default -> Double.NaN;
+			};
+		}
+		String name = type.toString();
+		return switch (name) {
+			case "Int8" -> (byte) value.asInt();
+			case "Int16" -> (short) value.asInt();
+			case "Int32" -> value.asInt();
+			case "Int64" -> value.asLong();
+			case "UInt8" -> (short) value.asInt();
+			case "UInt16" -> value.asInt();
+			case "UInt32" -> value.asLong();
+			case "UInt64" -> value.bigIntegerValue();
+			case "Float" -> isSpecial ? (float) special : (float) value.asDouble();
+			case "Double" -> isSpecial ? special : value.asDouble();
+			case "Boolean" -> value.asBoolean();
+			case "DateTime" -> new Date(value.asLong());
+			case "String", "Text", "UUID" -> value.asText();
+			default -> throw new IllegalArgumentException("unsupported golden datatype " + name);
+		};
+	}
+
+	private static MetricDataTypeMap datatypes(Path file) throws IOException {
+		JsonNode node = JSON.readTree(file.toFile());
+		MetricDataTypeMap map = new MetricDataTypeMap();
+		node.get("aliases").fields()
+				.forEachRemaining(e -> map.addMetricDataType(Long.valueOf(e.getKey()), datatype(e.getValue().asText())));
+		node.get("names").fields()
+				.forEachRemaining(e -> map.addMetricDataType(e.getKey(), datatype(e.getValue().asText())));
+		return map;
+	}
+
+	private static MetricDataType datatype(String upper) {
+		for (MetricDataType type : List.of(MetricDataType.Int8, MetricDataType.Int16, MetricDataType.Int32,
+				MetricDataType.Int64, MetricDataType.UInt8, MetricDataType.UInt16, MetricDataType.UInt32,
+				MetricDataType.UInt64, MetricDataType.Float, MetricDataType.Double, MetricDataType.Boolean,
+				MetricDataType.String, MetricDataType.DateTime, MetricDataType.Text, MetricDataType.UUID,
+				MetricDataType.Bytes)) {
+			if (type.toString().equalsIgnoreCase(upper)) {
+				return type;
+			}
+		}
+		throw new IllegalArgumentException("unknown datatype " + upper);
+	}
+}

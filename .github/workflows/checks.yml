@@ -1,0 +1,36 @@
+name: checks
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: lint and test
+    runs-on: [self-hosted, docker, dev]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.9.30'
+          python-version: '3.12'
+      - run: make check
+  interop:
+    name: Tahu cross-check
+    runs-on: [self-hosted, docker, dev]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.9.30'
+          python-version: '3.12'
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: tahu-interop-${{ hashFiles('interop/tahu-java/pom.xml') }}
+      - run: make interop

@@ -1,0 +1,3 @@
+{"topic": "spBv1.0/ubk-demo/NBIRTH/malformed", "payload": "CILQlf+8MRISCgViZFNlcRiC0JX/vDEgBFgAEiEKFE5vZGUgQ29udHJvbC9SZWJpcnRoGILQlf+8MSALcAAYAA==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DBIRTH/malformed/sensor", "payload": "CIPQlf+8MRIdCgtUZW1wZXJhdHVyZRABGIPQlf+8MSAJZQAAoEEYAQ==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DDATA/malformed/sensor", "payload": "/////w==", "qos": 0, "retain": false}

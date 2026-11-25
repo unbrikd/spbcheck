@@ -1,0 +1,80 @@
+{
+  "limits": {
+    "frame": 262144,
+    "metrics": 256,
+    "properties": 32,
+    "depth": 8,
+    "value_bytes": 16384,
+    "name_bytes": 256
+  },
+  "cases": {
+    "frame_at.bin": {
+      "accepted": true,
+      "reason": "payload exactly at the frame limit"
+    },
+    "frame_over.bin": {
+      "accepted": false,
+      "reason": "payload one byte over the frame limit"
+    },
+    "metrics_at.bin": {
+      "accepted": true,
+      "reason": "metric count at limit"
+    },
+    "metrics_over.bin": {
+      "accepted": false,
+      "reason": "one metric too many"
+    },
+    "properties_at.bin": {
+      "accepted": true,
+      "reason": "property count"
+    },
+    "properties_over.bin": {
+      "accepted": false,
+      "reason": "properties"
+    },
+    "depth_at.bin": {
+      "accepted": true,
+      "reason": "PropertySet nesting at limit"
+    },
+    "depth_over.bin": {
+      "accepted": false,
+      "reason": "nesting one too deep"
+    },
+    "string_at.bin": {
+      "accepted": true,
+      "reason": "string value at the byte limit"
+    },
+    "string_over.bin": {
+      "accepted": false,
+      "reason": "string value one byte over"
+    },
+    "string_utf8_over.bin": {
+      "accepted": false,
+      "reason": "UTF-8 string within the character count but over the byte limit"
+    },
+    "bytes_at.bin": {
+      "accepted": true,
+      "reason": "bytes at limit"
+    },
+    "bytes_over.bin": {
+      "accepted": false,
+      "reason": "bytes"
+    },
+    "body_over.bin": {
+      "accepted": false,
+      "reason": "body"
+    },
+    "name_at.bin": {
+      "accepted": true,
+      "reason": "metric name at limit"
+    },
+    "name_over.bin": {
+      "accepted": false,
+      "reason": "metric name"
+    },
+    "key_over.bin": {
+      "accepted": false,
+      "reason": "property key over the name limit"
+    }
+  }
+}

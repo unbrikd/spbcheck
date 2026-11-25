@@ -1,0 +1,11 @@
+# A node metric and a device metric share alias 7. Aliases must be unique per Edge Node.
+group: ubk-demo
+node: alias-duplicate
+node_metrics:
+  - {name: Uptime, datatype: Int64, value: 0, alias: 7}
+devices:
+  - id: sensor
+    metrics:
+      - {name: Temperature, datatype: Float, value: 20.0, alias: 7}
+steps:
+  - {action: sleep, seconds: 0.5}

@@ -1,0 +1,8 @@
+{"topic": "spBv1.0/ubk-demo/NBIRTH/meter-1", "payload": "CILQlf+8MRISCgViZFNlcRiC0JX/vDEgBFgAEiEKFE5vZGUgQ29udHJvbC9SZWJpcnRoGILQlf+8MSALcAASHAoIRmlybXdhcmUQARiC0JX/vDEgDHoFMS4yLjMYAA==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DBIRTH/meter-1/phase-a", "payload": "CIPQlf+8MRIZCgdWb2x0YWdlEAIYg9CV/7wxIAllmhlmQxIWCgdDdXJyZW50EAMYg9CV/7wxIAo4ARIdCg5CcmVha2VyL0Nsb3NlZBAEGIPQlf+8MSALcAESHgoGRW5lcmd5EAUYg9CV/7wxIAhY////////////ARgB", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DDATA/meter-1/phase-a", "payload": "CITQlf+8MRIOEAIYhNCV/7wxZWZmZkMSEhADGITQlf+8MWkAAAAAAAASQBgC", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DDATA/meter-1/phase-a", "payload": "CM3Rlf+8MRIOEAIYzdGV/7wxZc3MZUMYAw==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DDEATH/meter-1/phase-a", "payload": "CM7Rlf+8MRgE", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DBIRTH/meter-1/phase-a", "payload": "CM/Rlf+8MRIZCgdWb2x0YWdlEAIYz9GV/7wxIAllzcxlQxIdCgdDdXJyZW50EAMYz9GV/7wxIAppAAAAAAAAEkASHQoOQnJlYWtlci9DbG9zZWQQBBjP0ZX/vDEgC3ABEh4KBkVuZXJneRAFGM/Rlf+8MSAIWP///////////wEYBQ==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DDATA/meter-1/phase-a", "payload": "CNDRlf+8MRILEAQY0NGV/7wxcAAYBg==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/NDEATH/meter-1", "payload": "CIHQlf+8MRILCgViZFNlcSAEWAA=", "qos": 1, "retain": false}

@@ -1,0 +1,4 @@
+{"topic": "spBv1.0/ubk-demo/NBIRTH/seq-gap", "payload": "CILQlf+8MRISCgViZFNlcRiC0JX/vDEgBFgAEiEKFE5vZGUgQ29udHJvbC9SZWJpcnRoGILQlf+8MSALcAAYAA==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DBIRTH/seq-gap/sensor", "payload": "CIPQlf+8MRIdCgtUZW1wZXJhdHVyZRABGIPQlf+8MSAJZQAAoEEYAQ==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DDATA/seq-gap/sensor", "payload": "CITQlf+8MRIOEAEYhNCV/7wxZQAApEEYAg==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DDATA/seq-gap/sensor", "payload": "CIXQlf+8MRIOEAEYhdCV/7wxZQAAqEEYBA==", "qos": 0, "retain": false}

@@ -1,0 +1,11 @@
+{
+  "timestamp": 1700000000000,
+  "metrics": [
+    {
+      "alias": 4,
+      "datatype": "UINT64",
+      "timestamp": 1700000000000,
+      "value": 18446744073709551615
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+# NDATA before any NBIRTH. A Host must ask for a rebirth; the node answers it.
+group: ubk-demo
+node: ndata-before-nbirth
+births: false
+node_metrics:
+  - {name: Uptime, datatype: Int64, value: 0}
+steps:
+  - {action: data, values: {Uptime: 5}}
+  - {action: sleep, seconds: 0.5}

@@ -1,0 +1,11 @@
+{
+  "timestamp": 1700000000000,
+  "metrics": [
+    {
+      "alias": 5,
+      "datatype": "BOOLEAN",
+      "timestamp": 1700000000000,
+      "value": true
+    }
+  ]
+}

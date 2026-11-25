@@ -1,0 +1,21 @@
+# A field meter with one child device: births, a few data updates, one child
+# death and rebirth, then a crash (the broker sends NDEATH from the Will).
+group: ubk-demo
+node: meter-1
+node_metrics:
+  - {name: Firmware, datatype: String, value: "1.2.3"}
+devices:
+  - id: phase-a
+    metrics:
+      - {name: Voltage, datatype: Float, value: 230.1}
+      - {name: Current, datatype: Double, value: null}
+      - {name: Breaker/Closed, datatype: Boolean, value: true, writable: true}
+      - {name: Energy, datatype: UInt64, value: 18446744073709551615}
+steps:
+  - {action: data, device: phase-a, values: {Voltage: 230.4, Current: 4.5}}
+  - {action: sleep, seconds: 0.2}
+  - {action: data, device: phase-a, values: {Voltage: 229.8}}
+  - {action: ddeath, device: phase-a}
+  - {action: dbirth, device: phase-a}
+  - {action: data, device: phase-a, values: {Breaker/Closed: false}}
+  - {action: die}

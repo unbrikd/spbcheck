@@ -1,0 +1,60 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 0,
+  "metrics": [
+    {
+      "name": "bdSeq",
+      "datatype": "INT64",
+      "timestamp": 1700000000000,
+      "value": 3
+    },
+    {
+      "name": "Node Control/Rebirth",
+      "datatype": "BOOLEAN",
+      "timestamp": 1700000000000,
+      "value": false
+    },
+    {
+      "name": "Temperature",
+      "alias": 1,
+      "datatype": "INT32",
+      "timestamp": 1700000000000,
+      "value": 21
+    },
+    {
+      "name": "Table",
+      "alias": 2,
+      "datatype": "DATASET",
+      "timestamp": 1700000000000,
+      "unsupported": true
+    },
+    {
+      "name": "Motor",
+      "alias": 3,
+      "datatype": "TEMPLATE",
+      "timestamp": 1700000000000,
+      "unsupported": true
+    },
+    {
+      "name": "Config",
+      "alias": 4,
+      "datatype": "FILE",
+      "timestamp": 1700000000000,
+      "unsupported": true
+    },
+    {
+      "name": "Samples",
+      "alias": 5,
+      "datatype": "INT32ARRAY",
+      "timestamp": 1700000000000,
+      "unsupported": true
+    },
+    {
+      "name": "Empty",
+      "alias": 6,
+      "datatype": "DATASET",
+      "timestamp": 1700000000000,
+      "is_null": true
+    }
+  ]
+}

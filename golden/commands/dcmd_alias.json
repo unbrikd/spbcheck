@@ -1,0 +1,11 @@
+{
+  "timestamp": 1700000000000,
+  "metrics": [
+    {
+      "alias": 3,
+      "datatype": "DOUBLE",
+      "timestamp": 1700000000000,
+      "value": 21.5
+    }
+  ]
+}

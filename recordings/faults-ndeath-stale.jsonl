@@ -1,0 +1,7 @@
+{"topic": "spBv1.0/ubk-demo/NBIRTH/ndeath-stale", "payload": "CILQlf+8MRISCgViZFNlcRiC0JX/vDEgBFgAEiEKFE5vZGUgQ29udHJvbC9SZWJpcnRoGILQlf+8MSALcAAYAA==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DBIRTH/ndeath-stale/sensor", "payload": "CIPQlf+8MRIdCgtUZW1wZXJhdHVyZRABGIPQlf+8MSAJZQAAoEEYAQ==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/NDEATH/ndeath-stale", "payload": "CIHQlf+8MRILCgViZFNlcSAEWAA=", "qos": 1, "retain": false}
+{"topic": "spBv1.0/ubk-demo/NBIRTH/ndeath-stale", "payload": "CIXQlf+8MRISCgViZFNlcRiF0JX/vDEgBFgBEiEKFE5vZGUgQ29udHJvbC9SZWJpcnRoGIXQlf+8MSALcAAYAA==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DBIRTH/ndeath-stale/sensor", "payload": "CIbQlf+8MRIdCgtUZW1wZXJhdHVyZRABGIbQlf+8MSAJZQAAoEEYAQ==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/NDEATH/ndeath-stale", "payload": "CIfQlf+8MRILCgViZFNlcSAEWAA=", "qos": 1, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DDATA/ndeath-stale/sensor", "payload": "CIjQlf+8MRIOEAEYiNCV/7wxZQAApEEYAg==", "qos": 0, "retain": false}

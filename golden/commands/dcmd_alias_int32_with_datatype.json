@@ -1,0 +1,11 @@
+{
+  "timestamp": 1700000000000,
+  "metrics": [
+    {
+      "alias": 6,
+      "datatype": "INT32",
+      "timestamp": 1700000000000,
+      "value": -5
+    }
+  ]
+}

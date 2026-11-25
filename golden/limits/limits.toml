@@ -1,0 +1,6 @@
+frame = 262144
+metrics = 256
+properties = 32
+depth = 8
+value_bytes = 16384
+name_bytes = 256

@@ -1,0 +1,12 @@
+# After a reconnect (bdSeq 1), an NDEATH with the previous session's bdSeq 0 arrives,
+# as a late Will would. A Host must ignore it: the node stays online and its DATA counts.
+group: ubk-demo
+node: ndeath-stale
+devices:
+  - id: sensor
+    metrics:
+      - {name: Temperature, datatype: Float, value: 20.0}
+steps:
+  - {action: reconnect}
+  - {action: ndeath, bdseq: 0}
+  - {action: data, device: sensor, values: {Temperature: 20.5}}

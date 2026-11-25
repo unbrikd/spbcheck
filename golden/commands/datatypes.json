@@ -1,0 +1,15 @@
+{
+  "aliases": {
+    "1": "FLOAT",
+    "3": "DOUBLE",
+    "4": "UINT64",
+    "5": "BOOLEAN",
+    "6": "INT32"
+  },
+  "names": {
+    "Temperature": "FLOAT",
+    "Setpoint": "DOUBLE",
+    "Counter": "UINT64",
+    "Mode": "STRING"
+  }
+}

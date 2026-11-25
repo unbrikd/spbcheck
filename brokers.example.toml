@@ -1,0 +1,10 @@
+# Copy to brokers.toml (git-ignored) and fill in. Use with --profile <name>.
+# Prefer --password-env over storing a password here.
+
+[local]
+url = "mqtt://127.0.0.1:1883"
+
+[dev]
+url = "mqtts://broker.example.com:8883"
+username = ""
+password = ""

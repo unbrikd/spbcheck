@@ -1,0 +1,12 @@
+{
+  "timestamp": 1700000001000,
+  "seq": 1,
+  "metrics": [
+    {
+      "alias": 1,
+      "datatype": "FLOAT",
+      "timestamp": 1700000001000,
+      "value": 22.0
+    }
+  ]
+}

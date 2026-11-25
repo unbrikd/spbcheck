@@ -1,0 +1,72 @@
+"""`spbcheck record`: a scenario's wire traffic without a broker."""
+
+from __future__ import annotations
+
+import base64
+import filecmp
+import json
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from spbcheck.cli import app
+from spbcheck.codec import DataType, decode
+from spbcheck.record import START_MS, record
+from spbcheck.scenario import load_scenario
+
+ROOT = Path(__file__).parents[1]
+SCENARIOS = sorted((ROOT / "scenarios").glob("*.yaml"))
+runner = CliRunner()
+
+
+def test_committed_recordings_are_current(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["record", *map(str, SCENARIOS), "--output", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    names = sorted(p.name for p in tmp_path.iterdir())
+    assert sorted(p.name for p in (ROOT / "recordings").iterdir()) == names
+    _, mismatch, errors = filecmp.cmpfiles(tmp_path, ROOT / "recordings", names, shallow=False)
+    assert (mismatch, errors) == ([], [])
+
+
+def test_recording_keeps_order_seq_clock_and_the_will() -> None:
+    messages = record(load_scenario(ROOT / "scenarios/meter.yaml"))
+    assert [m.topic.split("/", 2)[2] for m in messages] == [
+        "NBIRTH/meter-1",
+        "DBIRTH/meter-1/phase-a",
+        "DDATA/meter-1/phase-a",
+        "DDATA/meter-1/phase-a",
+        "DDEATH/meter-1/phase-a",
+        "DBIRTH/meter-1/phase-a",
+        "DDATA/meter-1/phase-a",
+        "NDEATH/meter-1",
+    ]
+    births = [decode(m.payload) for m in messages[:2]]
+    assert [p.seq for p in births] == [0, 1]
+    assert births[0].timestamp == START_MS + 2  # the Will at CONNECT took the first tick
+    # The scenario's 0.2 s sleep moves the clock between the two DDATA.
+    # Aliases count from 1 over the node metric (Firmware) and then the device's metrics.
+    types: dict[int | str, DataType] = {2: DataType.FLOAT, 3: DataType.DOUBLE}
+    first, second = (decode(m.payload, types) for m in messages[2:4])
+    assert first.timestamp is not None
+    assert second.timestamp is not None
+    assert second.timestamp - first.timestamp == 201
+    will = messages[-1]
+    assert (will.qos, will.retain) == (1, False)
+
+
+def test_jsonl_lines_carry_base64_payloads(tmp_path: Path) -> None:
+    scenario = str(ROOT / "scenarios/faults-retained.yaml")
+    assert runner.invoke(app, ["record", scenario, "--output", str(tmp_path)]).exit_code == 0
+    text = (tmp_path / "faults-retained.jsonl").read_text(encoding="utf-8")
+    lines = [json.loads(line) for line in text.splitlines()]
+    assert [line["retain"] for line in lines] == [False, False, True]
+    assert decode(base64.b64decode(lines[0]["payload"])).seq == 0
+
+
+def test_a_scenario_waiting_for_a_primary_host_cannot_be_recorded() -> None:
+    scenario = load_scenario(ROOT / "scenarios/meter.yaml").model_copy(
+        update={"primary_host_id": "host"}
+    )
+    with pytest.raises(ValueError, match="primary_host_id"):
+        record(scenario)

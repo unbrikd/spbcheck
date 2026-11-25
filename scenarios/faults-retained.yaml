@@ -1,0 +1,10 @@
+# DDATA published with the MQTT retain flag. The broker keeps it: clear the topic with
+# an empty retained message afterwards.
+group: ubk-demo
+node: retained
+devices:
+  - id: sensor
+    metrics:
+      - {name: Temperature, datatype: Float, value: 20.0}
+steps:
+  - {action: data, device: sensor, values: {Temperature: 20.5}, retain: true}

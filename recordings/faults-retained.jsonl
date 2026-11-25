@@ -1,0 +1,3 @@
+{"topic": "spBv1.0/ubk-demo/NBIRTH/retained", "payload": "CILQlf+8MRISCgViZFNlcRiC0JX/vDEgBFgAEiEKFE5vZGUgQ29udHJvbC9SZWJpcnRoGILQlf+8MSALcAAYAA==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DBIRTH/retained/sensor", "payload": "CIPQlf+8MRIdCgtUZW1wZXJhdHVyZRABGIPQlf+8MSAJZQAAoEEYAQ==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DDATA/retained/sensor", "payload": "CITQlf+8MRIOEAEYhNCV/7wxZQAApEEYAg==", "qos": 0, "retain": true}

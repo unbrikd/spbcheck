@@ -1,0 +1,6 @@
+brokers.toml
+.venv/
+.coverage
+*.jsonl
+!recordings/*.jsonl
+interop/tahu-java/target/

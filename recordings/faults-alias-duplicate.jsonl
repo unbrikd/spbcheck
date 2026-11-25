@@ -1,0 +1,2 @@
+{"topic": "spBv1.0/ubk-demo/NBIRTH/alias-duplicate", "payload": "CILQlf+8MRISCgViZFNlcRiC0JX/vDEgBFgAEiEKFE5vZGUgQ29udHJvbC9SZWJpcnRoGILQlf+8MSALcAASFQoGVXB0aW1lEAcYgtCV/7wxIARYABgA", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DBIRTH/alias-duplicate/sensor", "payload": "CIPQlf+8MRIdCgtUZW1wZXJhdHVyZRAHGIPQlf+8MSAJZQAAoEEYAQ==", "qos": 0, "retain": false}

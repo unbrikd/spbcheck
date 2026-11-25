@@ -1,0 +1,11 @@
+# DDATA whose payload is not a protobuf message. A Host must reject it whole and ask
+# for a rebirth.
+group: ubk-demo
+node: malformed
+devices:
+  - id: sensor
+    metrics:
+      - {name: Temperature, datatype: Float, value: 20.0}
+steps:
+  - {action: raw, type: DDATA, device: sensor, payload: {base64: /////w==}}
+  - {action: sleep, seconds: 0.5}

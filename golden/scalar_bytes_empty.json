@@ -1,0 +1,15 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 1,
+  "metrics": [
+    {
+      "name": "m",
+      "alias": 1,
+      "datatype": "BYTES",
+      "timestamp": 1700000000000,
+      "value": {
+        "base64": ""
+      }
+    }
+  ]
+}

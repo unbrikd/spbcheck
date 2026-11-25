@@ -1,0 +1,9 @@
+# DDATA sends Temperature as Int32 although its DBIRTH declared Float.
+group: ubk-demo
+node: datatype-change
+devices:
+  - id: sensor
+    metrics:
+      - {name: Temperature, datatype: Float, value: 20.0}
+steps:
+  - {action: data, device: sensor, values: {Temperature: 21}, datatypes: {Temperature: Int32}}

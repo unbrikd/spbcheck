@@ -1,0 +1,15 @@
+# NBIRTH carries bdSeq 5 while the CONNECT Will carries 0. A Host only sees the
+# mismatch when the Will arrives as an NDEATH that matches no birth; the MQTT tap
+# sees it at once.
+group: ubk-demo
+node: bdseq-will
+births: false
+devices:
+  - id: sensor
+    metrics:
+      - {name: Temperature, datatype: Float, value: 20.0}
+steps:
+  - {action: nbirth, bdseq: 5}
+  - {action: dbirth, device: sensor}
+  - {action: data, device: sensor, values: {Temperature: 20.5}}
+  - {action: die}

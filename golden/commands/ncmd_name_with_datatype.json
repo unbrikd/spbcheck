@@ -1,0 +1,11 @@
+{
+  "timestamp": 1700000000000,
+  "metrics": [
+    {
+      "name": "Setpoint",
+      "datatype": "DOUBLE",
+      "timestamp": 1700000000000,
+      "value": 20.5
+    }
+  ]
+}

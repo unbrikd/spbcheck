@@ -1,0 +1,20 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 1,
+  "metrics": [
+    {
+      "name": "Setpoint",
+      "alias": 1,
+      "datatype": "INT32",
+      "timestamp": 1700000000000,
+      "value": 0
+    },
+    {
+      "name": "response",
+      "alias": 2,
+      "datatype": "STRING",
+      "timestamp": 1700000000000,
+      "value": ""
+    }
+  ]
+}

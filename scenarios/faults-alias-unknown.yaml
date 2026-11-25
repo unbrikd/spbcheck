@@ -1,0 +1,11 @@
+# DDATA under alias 99, which no birth declared. A Host must ask for a rebirth. The
+# datatype stays on the wire so a Host can decode the metric and name the real fault.
+group: ubk-demo
+node: alias-unknown
+devices:
+  - id: sensor
+    metrics:
+      - {name: Temperature, datatype: Float, value: 20.0}
+steps:
+  - {action: data, device: sensor, values: {Temperature: 20.5}, aliases: {Temperature: 99}}
+  - {action: sleep, seconds: 0.5}

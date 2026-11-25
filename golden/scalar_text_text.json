@@ -1,0 +1,13 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 1,
+  "metrics": [
+    {
+      "name": "m",
+      "alias": 1,
+      "datatype": "TEXT",
+      "timestamp": 1700000000000,
+      "value": "line1\nline2"
+    }
+  ]
+}

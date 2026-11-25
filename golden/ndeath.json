@@ -1,0 +1,10 @@
+{
+  "timestamp": 1700000000000,
+  "metrics": [
+    {
+      "name": "bdSeq",
+      "datatype": "INT64",
+      "value": 3
+    }
+  ]
+}

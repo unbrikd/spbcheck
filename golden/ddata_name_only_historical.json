@@ -1,0 +1,13 @@
+{
+  "timestamp": 1700000002000,
+  "seq": 2,
+  "metrics": [
+    {
+      "name": "Temperature",
+      "datatype": "FLOAT",
+      "timestamp": 1699999940000,
+      "value": 19.0,
+      "is_historical": true
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "timestamp": 1700000000000,
+  "metrics": [
+    {
+      "name": "Counter",
+      "datatype": "UINT64",
+      "timestamp": 1700000000000,
+      "value": 7
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 2,
+  "metrics": [
+    {
+      "name": "m",
+      "datatype": "DOUBLE",
+      "timestamp": 1700000000000,
+      "is_null": true
+    }
+  ]
+}

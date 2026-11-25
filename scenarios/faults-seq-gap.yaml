@@ -1,0 +1,12 @@
+# Injects a seq gap so a Host must request a rebirth.
+group: ubk-demo
+node: seq-gap
+devices:
+  - id: sensor
+    metrics:
+      - {name: Temperature, datatype: Float, value: 20.0}
+steps:
+  - {action: data, device: sensor, values: {Temperature: 20.5}}
+  - {action: seq_skip}
+  - {action: data, device: sensor, values: {Temperature: 21.0}}
+  - {action: sleep, seconds: 0.5}

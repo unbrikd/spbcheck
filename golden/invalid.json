@@ -1,0 +1,8 @@
+{
+  "invalid_null_with_value.bin": "metric has is_null and a value (birth values rule)",
+  "invalid_truncated.bin": "protobuf message ends mid-field",
+  "invalid_datatype_missing.bin": "metric has a value but no datatype or alias",
+  "invalid_value_field_mismatch.bin": "Boolean metric carries string_value",
+  "invalid_value_missing.bin": "metric is neither null nor valued",
+  "invalid_garbage.bin": "not a protobuf message"
+}

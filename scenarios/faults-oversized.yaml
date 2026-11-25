@@ -1,0 +1,15 @@
+# DBIRTH with a metric name of 257 bytes: valid Sparkplug, but one byte over the 256-byte
+# name limit of golden/limits/limits.toml. Run the Host with --limits on that file to see
+# payload-over-limit.
+# To send any other over-limit payload, use a raw step with a golden limit case, e.g.
+# {action: raw, type: DDATA, device: sensor, payload: {file: ../golden/limits/frame_over.bin}}
+group: ubk-demo
+node: oversized
+devices:
+  - id: sensor
+    metrics:
+      - name: Labelxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        datatype: Float
+        value: 20.0
+steps:
+  - {action: sleep, seconds: 0.5}

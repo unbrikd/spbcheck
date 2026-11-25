@@ -1,0 +1,12 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 2,
+  "metrics": [
+    {
+      "name": "response",
+      "datatype": "STRING",
+      "timestamp": 1700000000000,
+      "value": "{\"metric\":\"Setpoint\",\"status\":\"ack\",\"value\":\"42\",\"ts\":1700000000000,\"detail\":\"\"}"
+    }
+  ]
+}

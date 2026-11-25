@@ -1,0 +1,4 @@
+{"topic": "spBv1.0/ubk-demo/NBIRTH/bdseq-will", "payload": "CILQlf+8MRISCgViZFNlcRiC0JX/vDEgBFgFEiEKFE5vZGUgQ29udHJvbC9SZWJpcnRoGILQlf+8MSALcAAYAA==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DBIRTH/bdseq-will/sensor", "payload": "CIPQlf+8MRIdCgtUZW1wZXJhdHVyZRABGIPQlf+8MSAJZQAAoEEYAQ==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/DDATA/bdseq-will/sensor", "payload": "CITQlf+8MRIOEAEYhNCV/7wxZQAApEEYAg==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/ubk-demo/NDEATH/bdseq-will", "payload": "CIHQlf+8MRILCgViZFNlcSAEWAA=", "qos": 1, "retain": false}

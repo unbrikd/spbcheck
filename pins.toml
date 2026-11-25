@@ -1,0 +1,5 @@
+# Upstream versions spbcheck is built and cross-checked against.
+# sparkplug_b.proto is copied from Tahu at `sha`; the interop harness runs released Tahu Java at `ref`.
+[tahu]
+ref = "v1.0.21"
+sha = "902f5e0d4ac041778ceb84376d4f85c2c8570425"

@@ -1,0 +1,15 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 1,
+  "metrics": [
+    {
+      "name": "m",
+      "alias": 1,
+      "datatype": "DOUBLE",
+      "timestamp": 1700000000000,
+      "value": {
+        "float": "inf"
+      }
+    }
+  ]
+}

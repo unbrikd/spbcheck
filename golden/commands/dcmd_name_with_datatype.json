@@ -1,0 +1,11 @@
+{
+  "timestamp": 1700000000000,
+  "metrics": [
+    {
+      "name": "Mode",
+      "datatype": "STRING",
+      "timestamp": 1700000000000,
+      "value": "auto"
+    }
+  ]
+}

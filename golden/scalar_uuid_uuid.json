@@ -1,0 +1,13 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 1,
+  "metrics": [
+    {
+      "name": "m",
+      "alias": 1,
+      "datatype": "UUID",
+      "timestamp": 1700000000000,
+      "value": "123e4567-e89b-12d3-a456-426614174000"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+[project]
+name = "spbcheck-edgex"
+version = "0.1.0"
+description = "spbcheck plugin: emulate an EdgeX device to test an EdgeX service that speaks Sparkplug"
+requires-python = ">=3.12"
+license = "EPL-2.0"
+dependencies = ["spbcheck", "typer>=0.15,<1"]
+
+[project.entry-points."spbcheck.plugins"]
+edgex = "spbcheck_edgex:plugin"
+
+[tool.uv.sources]
+spbcheck = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/spbcheck_edgex"]

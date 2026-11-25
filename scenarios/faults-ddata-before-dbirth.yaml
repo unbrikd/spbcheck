@@ -1,0 +1,13 @@
+# DDATA from a device that has no DBIRTH yet. A Host must ask for a rebirth; the node
+# answers it with NBIRTH and the DBIRTH.
+group: ubk-demo
+node: ddata-before-dbirth
+births: false
+devices:
+  - id: sensor
+    metrics:
+      - {name: Temperature, datatype: Float, value: 20.0}
+steps:
+  - {action: nbirth}
+  - {action: data, device: sensor, values: {Temperature: 20.5}}
+  - {action: sleep, seconds: 0.5}

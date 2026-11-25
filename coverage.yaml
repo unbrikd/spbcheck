@@ -1,0 +1,198 @@
+# Status of every Sparkplug 3.0 requirement that no spbcheck violation code fully checks.
+# Requirements checked by a code (src/spbcheck/codes.py) need no entry here.
+# Allowed statuses (each needs a reason):
+#   partial       a code checks part of it; the reason says what is left
+#   planned       not checked yet; the reason says what is missing
+#   service-test  not observable on the wire; test it inside the implementation
+#   out-of-scope  not a rule for a Sparkplug client, or nothing to violate
+# Regenerate COVERAGE.md with `uv run spbcheck coverage` after editing.
+requirements:
+  tck-id-conformance-mqtt-qos0:
+    status: out-of-scope
+    reason: "MQTT Server conformance: a rule for the broker, not for a Sparkplug client."
+  tck-id-conformance-mqtt-qos1:
+    status: out-of-scope
+    reason: "MQTT Server conformance: a rule for the broker, not for a Sparkplug client."
+  tck-id-conformance-mqtt-will-messages:
+    status: out-of-scope
+    reason: "MQTT Server conformance: a rule for the broker, not for a Sparkplug client."
+  tck-id-conformance-mqtt-retained:
+    status: out-of-scope
+    reason: "MQTT Server conformance: a rule for the broker, not for a Sparkplug client."
+  tck-id-conformance-mqtt-aware-basic:
+    status: out-of-scope
+    reason: "Sparkplug Aware broker feature: a rule for the broker, not for a Sparkplug client."
+  tck-id-conformance-mqtt-aware-store:
+    status: out-of-scope
+    reason: "Sparkplug Aware broker feature: a rule for the broker, not for a Sparkplug client."
+  tck-id-conformance-mqtt-aware-nbirth-mqtt-topic:
+    status: out-of-scope
+    reason: "Sparkplug Aware broker feature: a rule for the broker, not for a Sparkplug client."
+  tck-id-conformance-mqtt-aware-nbirth-mqtt-retain:
+    status: out-of-scope
+    reason: "Sparkplug Aware broker feature: a rule for the broker, not for a Sparkplug client."
+  tck-id-conformance-mqtt-aware-dbirth-mqtt-topic:
+    status: out-of-scope
+    reason: "Sparkplug Aware broker feature: a rule for the broker, not for a Sparkplug client."
+  tck-id-conformance-mqtt-aware-dbirth-mqtt-retain:
+    status: out-of-scope
+    reason: "Sparkplug Aware broker feature: a rule for the broker, not for a Sparkplug client."
+  tck-id-conformance-mqtt-aware-ndeath-timestamp:
+    status: out-of-scope
+    reason: "Sparkplug Aware broker feature: a rule for the broker, not for a Sparkplug client."
+  tck-id-principles-rbe-recommended:
+    status: service-test
+    reason: "SHOULD publish only on change: only the Edge Node knows whether a value changed. Test it inside the Edge Node."
+  tck-id-topic-structure-namespace-unique-device-id:
+    status: service-test
+    reason: "Not observable: two devices sharing an id look like one device on the wire (a second DBIRTH is a rebirth). Test it inside the Edge Node."
+  tck-id-topic-structure-namespace-duplicate-device-id-across-edge-node:
+    status: out-of-scope
+    reason: "A permission (MAY): there is nothing to violate. spbcheck accepts both forms."
+  tck-id-topics-nbirth-templates:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-host-topic-phid-death-payload-timestamp-disconnect-with-no-disconnect-packet:
+    status: service-test
+    reason: "Not observable: an intentional close without DISCONNECT looks like a crash on the wire (the tap checks the DISCONNECT case). Test it inside the Host."
+  tck-id-operational-behavior-edge-node-intentional-disconnect-packet:
+    status: out-of-scope
+    reason: "A permission (MAY): there is nothing to violate. spbcheck accepts both forms."
+  tck-id-operational-behavior-edge-node-termination-host-action-ndeath-node-offline:
+    status: service-test
+    reason: "Host-internal state, not visible on the wire. Test it inside the Host."
+  tck-id-operational-behavior-edge-node-termination-host-action-ndeath-node-tags-stale:
+    status: service-test
+    reason: "Host-internal state, not visible on the wire. Test it inside the Host."
+  tck-id-operational-behavior-edge-node-termination-host-action-ndeath-devices-offline:
+    status: service-test
+    reason: "Host-internal state, not visible on the wire. Test it inside the Host."
+  tck-id-operational-behavior-edge-node-termination-host-action-ndeath-devices-tags-stale:
+    status: service-test
+    reason: "Host-internal state, not visible on the wire. Test it inside the Host."
+  tck-id-operational-behavior-device-ddeath:
+    status: service-test
+    reason: "The stimulus is the loss of a device behind the Edge Node, which spbcheck can't cause from the broker. Take the device away and check for DDEATH with `spbcheck sniff`."
+  tck-id-operational-behavior-edge-node-termination-host-action-ddeath-devices-offline:
+    status: service-test
+    reason: "Host-internal state, not visible on the wire. Test it inside the Host."
+  tck-id-operational-behavior-edge-node-termination-host-action-ddeath-devices-tags-stale:
+    status: service-test
+    reason: "Host-internal state, not visible on the wire. Test it inside the Host."
+  tck-id-operational-behavior-host-reordering-param:
+    status: service-test
+    reason: "A Host setting, not visible on the wire. `spbcheck probe seq-gap` checks the behaviour for a given Reorder Timeout."
+  tck-id-operational-behavior-host-application-multi-server-timestamp:
+    status: service-test
+    reason: "Per-server STATE timestamp bookkeeping is Host-internal. Test it inside the Host."
+  tck-id-operational-behavior-host-application-disconnect-intentional:
+    status: out-of-scope
+    reason: "A permission (MAY): there is nothing to violate. spbcheck accepts both forms."
+  tck-id-operational-behavior-data-publish-nbirth-change:
+    status: service-test
+    reason: "SHOULD publish only on change: only the Edge Node knows whether a value changed. Test it inside the Edge Node."
+  tck-id-operational-behavior-data-publish-dbirth-change:
+    status: service-test
+    reason: "SHOULD publish only on change: only the Edge Node knows whether a value changed. Test it inside the Edge Node."
+  tck-id-payloads-name-cmd-requirement:
+    status: out-of-scope
+    reason: "A permission (MAY): there is nothing to violate. spbcheck accepts both forms."
+  tck-id-payloads-dataset-column-size:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-dataset-column-num-headers:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-dataset-types-def:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-dataset-types-num:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-dataset-types-type:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-dataset-types-value:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-dataset-parameter-type-req:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-dataset-value:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-definition-nbirth-only:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-definition-is-definition:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-definition-ref:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-definition-members:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-definition-nbirth:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-definition-parameters:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-definition-parameters-default:
+    status: out-of-scope
+    reason: "A permission (MAY): there is nothing to violate. spbcheck accepts both forms."
+  tck-id-payloads-template-instance-is-definition:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-instance-ref:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-instance-members:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-instance-members-birth:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-instance-members-data:
+    status: out-of-scope
+    reason: "A permission (MAY): there is nothing to violate. spbcheck accepts both forms."
+  tck-id-payloads-template-instance-parameters:
+    status: out-of-scope
+    reason: "A permission (MAY): there is nothing to violate. spbcheck accepts both forms."
+  tck-id-payloads-template-version:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-ref-definition:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-ref-instance:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-is-definition:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-is-definition-definition:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-is-definition-instance:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-parameter-name-required:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-parameter-name-type:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-parameter-value-type:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-parameter-type-value:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-parameter-type-req:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
+  tck-id-payloads-template-parameter-value:
+    status: planned
+    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."

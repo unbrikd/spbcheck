@@ -1,0 +1,15 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 3,
+  "metrics": [
+    {
+      "name": "Setpoint",
+      "datatype": "INT32",
+      "timestamp": 1700000000000,
+      "value": 42,
+      "properties": {
+        "requestId": "write-1"
+      }
+    }
+  ]
+}
