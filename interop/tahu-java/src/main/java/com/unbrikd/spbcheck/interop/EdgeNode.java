@@ -5,6 +5,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicLong;
 import org.eclipse.tahu.edge.EdgeClient;
 import org.eclipse.tahu.edge.api.MetricHandler;
@@ -48,6 +49,7 @@ final class EdgeNode implements MetricHandler, ClientCallback {
 	private final Topic deathTopic;
 	private final Object lock = new Object();
 	private final AtomicLong tick = new AtomicLong();
+	private final CountDownLatch connected = new CountDownLatch(1);
 	private long birthBdSeq;
 	private long deathBdSeq;
 	private EdgeClient client;
@@ -63,7 +65,10 @@ final class EdgeNode implements MetricHandler, ClientCallback {
 		EdgeNode edge = new EdgeNode(config);
 		List<MqttServerDefinition> servers = new ArrayList<>();
 		servers.add(new MqttServerDefinition(new MqttServerName("spbcheck"),
-				new MqttClientId("tahu-edge-" + config.node(), false), new MqttServerUrl(config.url()),
+				// The group makes the client id unique per test, so a node still stopping can't take over this one's
+				// connection on a shared broker.
+				new MqttClientId("tahu-edge-" + config.group() + "-" + config.node(), false),
+				new MqttServerUrl(config.url()),
 				config.username(), config.password(), 30, edge.deathTopic));
 		edge.client = new EdgeClient(edge, edge.node, config.devices(), config.primaryHost(), config.aliases(), 1000L,
 				servers, edge, null);
@@ -71,6 +76,8 @@ final class EdgeNode implements MetricHandler, ClientCallback {
 		clientThread.start();
 		System.err.println("tahu edge node " + edge.node + " running for " + config.runSeconds() + " s");
 
+		// The run time counts from the first connection, so a slow container start doesn't shorten the session.
+		edge.connected.await();
 		long end = System.currentTimeMillis() + config.runSeconds() * 1000;
 		while (System.currentTimeMillis() < end) {
 			Thread.sleep(config.periodMs());
@@ -211,5 +218,8 @@ final class EdgeNode implements MetricHandler, ClientCallback {
 
 	@Override
 	public void connectComplete(boolean reconnect, MqttServerName server, MqttServerUrl url, MqttClientId clientId) {
+		// Tests wait for this line before they time the node.
+		Host.event("connect", null);
+		connected.countDown();
 	}
 }

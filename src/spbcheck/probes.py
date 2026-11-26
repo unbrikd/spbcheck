@@ -105,7 +105,8 @@ def probe_primary_host_wait(
     start_node: Callable[[], None],
     settle: float = 3.0,
 ) -> ProbeResult:
-    """`start_node` starts the Edge Node configured with `host_id` as Primary Host."""
+    """`start_node` starts the Edge Node configured with `host_id` as Primary Host. It should
+    return once the node has connected: `settle` times the node, not its start-up."""
     result = ProbeResult("primary-host-wait")
     sniffer = Host(broker, groups=(group,))
     sniffer.start()
@@ -148,7 +149,8 @@ def probe_primary_host_offline(
     start_node: Callable[[], None],
     timeout: float = 15.0,
 ) -> ProbeResult:
-    """`start_node` starts the Edge Node; the probe acts as its Primary Host throughout."""
+    """`start_node` starts the Edge Node and should return once it has connected, so
+    `timeout` times the node, not its start-up. The probe acts as its Primary Host throughout."""
     result = ProbeResult("primary-host-offline")
     sniffer = Host(broker, groups=(group,))
     sniffer.start()

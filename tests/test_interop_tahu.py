@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import shutil
 import subprocess
 import threading
@@ -80,20 +81,45 @@ TAHU_HOST_ACCEPTS_FAULTY_DATA = {"alias-unknown", "datatype-change", "retained",
 FAULTY_DATA = {"alias-unknown", "datatype-change", "malformed", "retained", "timestamps"}
 
 
+#: How long a Tahu container may take to start: `docker run`, the JVM and its first MQTT
+#: connection. Locally that is about a second; on loaded CI runners it took more than 30 s.
+#: Tests start timing Tahu's behaviour only once it has connected.
+START_TIMEOUT = 120.0
+#: Seconds each Tahu Edge Node or Host took to connect, reported at the end of the module.
+START_TIMES: list[float] = []
+
+
 @pytest.fixture(scope="module")
-def jar() -> Path:
+def jar(request: pytest.FixtureRequest) -> Iterator[Path]:
     if shutil.which("docker") is None or not JAR.is_file():
         if os.environ.get("CI"):
             pytest.fail("interop tests need Docker and the built harness (make test-interop)")
         pytest.skip("run `make test-interop` to build the Tahu harness")
-    return JAR
+    # Pull the JRE here, so a download never counts against a test's timeout.
+    if subprocess.run(["docker", "image", "inspect", JRE_IMAGE], capture_output=True).returncode:
+        subprocess.run(["docker", "pull", "-q", JRE_IMAGE], check=True)
+    yield JAR
+    if START_TIMES:
+        reporter = request.config.pluginmanager.get_plugin("terminalreporter")
+        if reporter is not None:
+            reporter.write_line(
+                f"Tahu start-up: {len(START_TIMES)} containers, "
+                f"median {sorted(START_TIMES)[len(START_TIMES) // 2]:.1f} s, "
+                f"max {max(START_TIMES):.1f} s"
+            )
 
 
-def java(*args: str, env: dict[str, str] | None = None, mounts: tuple[Path, ...] = ()) -> list[str]:
+def java(
+    *args: str,
+    env: dict[str, str] | None = None,
+    mounts: tuple[Path, ...] = (),
+    name: str | None = None,
+) -> list[str]:
     command = [
         "docker",
         "run",
         "--rm",
+        "--init",
         "--network",
         "host",
         "-u",
@@ -106,6 +132,8 @@ def java(*args: str, env: dict[str, str] | None = None, mounts: tuple[Path, ...]
         command += ["-v", f"{mount}:{mount}"]
     for key, value in (env or {}).items():
         command += ["-e", f"{key}={value}"]
+    if name:
+        command += ["--name", name]
     return [*command, JRE_IMAGE, "java", "-jar", str(JAR), *args]
 
 
@@ -117,14 +145,94 @@ def group() -> str:
     return f"tahu-{uuid.uuid4().hex[:8]}"
 
 
+class Tahu:
+    """A Tahu Edge Node or Host in its own container. It prints one JSON event per line on
+    stdout, `connect` first; its stderr goes to `log`."""
+
+    def __init__(self, command: str, env: dict[str, str], log: Path) -> None:
+        self.command = command
+        self.container = f"spbcheck-tahu-{uuid.uuid4().hex[:12]}"
+        self.log = log
+        with log.open("w", encoding="utf-8") as stderr:
+            self.process = subprocess.Popen(
+                java(command, env=env, name=self.container),
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=stderr,
+            )
+        # A reader thread, so a wait for an event ends at its timeout even if Tahu hangs.
+        self._events: queue.Queue[dict[str, object] | None] = queue.Queue()
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self) -> None:
+        assert self.process.stdout is not None
+        try:
+            for line in self.process.stdout:
+                self._events.put(json.loads(line))
+        finally:
+            self._events.put(None)  # also on a non-JSON line: the test fails at once
+
+    def read_events(self, until: str, timeout: float) -> list[dict[str, object]]:
+        """The events up to and including the first `until`."""
+        events: list[dict[str, object]] = []
+        deadline = time.monotonic() + timeout
+        while (remaining := deadline - time.monotonic()) > 0:
+            try:
+                event = self._events.get(timeout=remaining)
+            except queue.Empty:
+                break
+            if event is None:
+                self._events.put(None)
+                raise AssertionError(f"Tahu {self.command} exited before {until}: {events}")
+            events.append(event)
+            if event["event"] == until:
+                return events
+        raise AssertionError(f"Tahu {self.command} never reported {until} in {timeout} s: {events}")
+
+    def wait(self, timeout: float = 30) -> list[dict[str, object]]:
+        """Wait for Tahu to exit; return the events it printed since the last read."""
+        self.process.wait(timeout=timeout)
+        events: list[dict[str, object]] = []
+        while (event := self._events.get(timeout=timeout)) is not None:
+            events.append(event)
+        self._events.put(None)
+        return events
+
+    def terminate(self) -> None:
+        self.process.terminate()  # --init forwards the signal to the JVM
+
+    def stop(self) -> None:
+        if self.process.poll() is None:
+            self.terminate()
+        try:
+            self.process.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            # A `docker run` client that doesn't exit leaves its container running.
+            subprocess.run(["docker", "rm", "-f", self.container], capture_output=True)
+            self.process.wait(timeout=30)
+
+
+Spawn = Callable[[str, dict[str, str]], Tahu]
+
+
 @pytest.fixture
-def spawn() -> Iterator[list[subprocess.Popen[str]]]:
-    processes: list[subprocess.Popen[str]] = []
-    yield processes
-    for process in processes:
-        if process.poll() is None:
-            process.terminate()  # --init forwards the signal to the JVM
-        process.wait(timeout=30)
+def spawn(tmp_path: Path) -> Iterator[Spawn]:
+    """Starts a Tahu `edge` or `host` and returns once it has connected to the broker."""
+    started: list[Tahu] = []
+
+    def start(command: str, env: dict[str, str]) -> Tahu:
+        tahu = Tahu(command, env, tmp_path / f"tahu-{len(started) + 1}-{command}.log")
+        started.append(tahu)
+        begin = time.monotonic()
+        tahu.read_events("connect", START_TIMEOUT)
+        START_TIMES.append(time.monotonic() - begin)
+        return tahu
+
+    yield start
+    for tahu in started:
+        tahu.stop()
+        # pytest shows this only for a failed test.
+        print(f"--- {tahu.log.name}\n{tahu.log.read_text(encoding='utf-8')}")
 
 
 def errors(host: Host) -> list[str]:
@@ -197,7 +305,7 @@ def test_spbcheck_decodes_tahu_encoded_golden_payloads(jar: Path, tmp_path: Path
 
 
 def test_tahu_edge_node_session_is_clean_for_spbcheck_host(
-    jar: Path, broker: Broker, spawn: list[subprocess.Popen[str]]
+    jar: Path, broker: Broker, spawn: Spawn
 ) -> None:
     name = group()
     host = Host(broker, host_id=f"h-{name}", groups=(name,))
@@ -214,7 +322,7 @@ def test_tahu_edge_node_session_is_clean_for_spbcheck_host(
             "SPB_RUN_SECONDS": "8",
             "SPB_PERIOD_MS": "300",
         }
-        spawn.append(subprocess.Popen(java("edge", env=env), text=True, stderr=subprocess.DEVNULL))
+        spawn("edge", env)
         host.wait_for(is_type(MessageType.DDATA), timeout=30)
         # Ask Tahu for a rebirth the way a Primary Host does; it must restart its seq at 0.
         host.send(f"spBv1.0/{name}/NCMD/E1", rebirth_command(int(time.time() * 1000)))
@@ -235,7 +343,7 @@ def test_tahu_edge_node_session_is_clean_for_spbcheck_host(
 
 
 def test_tahu_edge_node_waits_for_primary_host_state(
-    jar: Path, broker: Broker, spawn: list[subprocess.Popen[str]]
+    jar: Path, broker: Broker, spawn: Spawn
 ) -> None:
     name = group()
     host_id = f"h-{name}"
@@ -248,7 +356,7 @@ def test_tahu_edge_node_waits_for_primary_host_state(
             "SPB_PRIMARY_HOST": host_id,
             "SPB_RUN_SECONDS": "12",
         }
-        spawn.append(subprocess.Popen(java("edge", env=env), text=True, stderr=subprocess.DEVNULL))
+        spawn("edge", env)
         time.sleep(4)
         assert not any(is_type(MessageType.NBIRTH)(item) for item in sniffer.observations)
         primary = Host(broker, host_id=host_id, groups=(name,))
@@ -264,10 +372,10 @@ def test_tahu_edge_node_waits_for_primary_host_state(
 def tahu_host(
     broker: Broker,
     name: str,
-    spawn: list[subprocess.Popen[str]],
+    spawn: Spawn,
     run_seconds: int = 25,
     writes: list[dict[str, object]] | None = None,
-) -> subprocess.Popen[str]:
+) -> Tahu:
     """`writes` are commands the Tahu Host sends after starting (see Host.java)."""
     env = {
         "SPB_URL": tahu_url(broker),
@@ -277,32 +385,13 @@ def tahu_host(
     }
     if writes:
         env["SPB_WRITES"] = json.dumps(writes)
-    process = subprocess.Popen(
-        java("host", env=env), text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
-    )
-    spawn.append(process)
-    read_events(process, "started", timeout=30)
+    process = spawn("host", env)
+    process.read_events("started", timeout=15)  # 1.5 s after it connected
     return process
 
 
-def read_events(
-    process: subprocess.Popen[str], until: str, timeout: float
-) -> list[dict[str, object]]:
-    assert process.stdout is not None
-    events: list[dict[str, object]] = []
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        line = process.stdout.readline()
-        if not line:
-            break
-        events.append(json.loads(line))
-        if events[-1]["event"] == until:
-            return events
-    raise AssertionError(f"Tahu host never reported {until}: {events}")
-
-
 def test_tahu_alias_bug_with_two_devices_is_still_detected(
-    jar: Path, broker: Broker, spawn: list[subprocess.Popen[str]]
+    jar: Path, broker: Broker, spawn: Spawn
 ) -> None:
     """Keeps Tahu's cross-device alias bug visible: if Tahu fixes it, this test fails."""
     name = group()
@@ -317,7 +406,7 @@ def test_tahu_alias_bug_with_two_devices_is_still_detected(
             "SPB_RUN_SECONDS": "4",
             "SPB_PERIOD_MS": "300",
         }
-        spawn.append(subprocess.Popen(java("edge", env=env), text=True, stderr=subprocess.DEVNULL))
+        spawn("edge", env)
         bad = host.wait_for(
             lambda item: any(v.code == "metric-unknown" for v in item.violations), 30
         )
@@ -327,9 +416,7 @@ def test_tahu_alias_bug_with_two_devices_is_still_detected(
         host.stop()
 
 
-def test_tahu_host_accepts_spbcheck_node_session(
-    jar: Path, broker: Broker, spawn: list[subprocess.Popen[str]]
-) -> None:
+def test_tahu_host_accepts_spbcheck_node_session(jar: Path, broker: Broker, spawn: Spawn) -> None:
     name = group()
     process = tahu_host(broker, name, spawn)
     sniffer = Host(broker, groups=(name,))
@@ -362,7 +449,7 @@ def test_tahu_host_accepts_spbcheck_node_session(
     simulator = NodeSimulator(broker, scenario)
     try:
         simulator.run()
-        events = read_events(process, "ndata", timeout=20)
+        events = process.read_events("ndata", timeout=20)
         kinds = [event["event"] for event in events]
         assert kinds[kinds.index("nbirth") :] == ["nbirth", "dbirth", "ddata", "ndata"]
         ddata = next(event for event in events if event["event"] == "ddata")
@@ -374,9 +461,7 @@ def test_tahu_host_accepts_spbcheck_node_session(
         sniffer.stop()
 
 
-def test_tahu_host_writes_reach_the_spbcheck_node(
-    jar: Path, broker: Broker, spawn: list[subprocess.Popen[str]]
-) -> None:
+def test_tahu_host_writes_reach_the_spbcheck_node(jar: Path, broker: Broker, spawn: Spawn) -> None:
     """Tahu's Host sends a DCMD by alias through its own command API, which strips the
     datatype; node-sim applies it and answers with DDATA, and spbcheck finds nothing wrong."""
     name = group()
@@ -422,7 +507,7 @@ def test_tahu_host_writes_reach_the_spbcheck_node(
     simulator = NodeSimulator(broker, scenario)
     try:
         simulator.connect()
-        read_events(process, "command", timeout=20)
+        process.read_events("command", timeout=20)
         answer = sniffer.wait_for(is_type(MessageType.DDATA), timeout=10)
         assert answer.payload is not None
         assert [m.value for m in answer.payload.metrics] == [-12]
@@ -438,7 +523,7 @@ def test_tahu_host_writes_reach_the_spbcheck_node(
 
 
 def test_tahu_host_and_spbcheck_host_both_request_rebirth_on_seq_gap(
-    jar: Path, broker: Broker, spawn: list[subprocess.Popen[str]]
+    jar: Path, broker: Broker, spawn: Spawn
 ) -> None:
     name = group()
     tahu_host(broker, name, spawn)
@@ -475,9 +560,7 @@ def test_tahu_host_and_spbcheck_host_both_request_rebirth_on_seq_gap(
         sniffer.stop()
 
 
-def test_tahu_host_reaction_to_the_fault_scenarios(
-    jar: Path, broker: Broker, spawn: list[subprocess.Popen[str]]
-) -> None:
+def test_tahu_host_reaction_to_the_fault_scenarios(jar: Path, broker: Broker, spawn: Spawn) -> None:
     """Each fault scenario runs as its own Edge Node against one Tahu Host. Tahu reports a
     broken session with a rebirth request; other faulty DATA it passes on or drops."""
     name = group()
@@ -506,8 +589,8 @@ def test_tahu_host_reaction_to_the_fault_scenarios(
             if item.topic is not None and item.topic.message_type is MessageType.NCMD
         }
         process.terminate()
-        events = [json.loads(line) for line in process.communicate(timeout=30)[0].splitlines()]
-        delivered = {e["descriptor"].split("/")[1] for e in events if e["event"] == "ddata"}
+        events = process.wait(timeout=30)
+        delivered = {str(e["descriptor"]).split("/")[1] for e in events if e["event"] == "ddata"}
         assert asked == TAHU_HOST_FAULT_REBIRTH
         assert delivered & FAULTY_DATA == TAHU_HOST_ACCEPTS_FAULTY_DATA
     finally:
@@ -533,9 +616,7 @@ def tap_findings(tap: Tap) -> list[str]:
     ]
 
 
-def test_tahu_edge_node_connection_through_the_tap(
-    jar: Path, broker: Broker, spawn: list[subprocess.Popen[str]]
-) -> None:
+def test_tahu_edge_node_connection_through_the_tap(jar: Path, broker: Broker, spawn: Spawn) -> None:
     name = group()
     with Tap(broker.host, broker.port) as tap:
         via = Broker(tap.url)
@@ -551,9 +632,7 @@ def test_tahu_edge_node_connection_through_the_tap(
                 "SPB_RUN_SECONDS": "6",
                 "SPB_PERIOD_MS": "300",
             }
-            spawn.append(
-                subprocess.Popen(java("edge", env=env), text=True, stderr=subprocess.DEVNULL)
-            )
+            spawn("edge", env)
             host.wait_for(is_type(MessageType.NDEATH), timeout=40)
             tap.wait_for(lambda t: len(t.checker.connections) == 1, timeout=20)
         finally:
@@ -567,9 +646,7 @@ def test_tahu_edge_node_connection_through_the_tap(
         assert tap_findings(tap) == TAHU_EDGE_TAP_FINDINGS
 
 
-def test_tahu_host_connection_through_the_tap(
-    jar: Path, broker: Broker, spawn: list[subprocess.Popen[str]]
-) -> None:
+def test_tahu_host_connection_through_the_tap(jar: Path, broker: Broker, spawn: Spawn) -> None:
     name = group()
     with Tap(broker.host, broker.port) as tap:
         process = tahu_host(Broker(tap.url), name, spawn)
@@ -582,13 +659,11 @@ def test_tahu_host_connection_through_the_tap(
         assert tap_findings(tap) == TAHU_HOST_TAP_FINDINGS
 
 
-def test_tahu_host_clean_stop_through_the_tap(
-    jar: Path, broker: Broker, spawn: list[subprocess.Popen[str]]
-) -> None:
+def test_tahu_host_clean_stop_through_the_tap(jar: Path, broker: Broker, spawn: Spawn) -> None:
     name = group()
     with Tap(broker.host, broker.port) as tap:
         process = tahu_host(Broker(tap.url), name, spawn, run_seconds=3)
-        read_events(process, "stopped", timeout=30)
+        process.read_events("stopped", timeout=30)
         process.wait(timeout=30)
         tap.wait_for(lambda t: not t.checker.connections, timeout=10)
         codes = [v.code for finding in tap.findings for v in finding.violations]
@@ -602,7 +677,7 @@ TAHU_REORDER_TIMEOUT = 5.0
 
 
 def tahu_edge(
-    broker: Broker, name: str, host_id: str, spawn: list[subprocess.Popen[str]], seconds: int
+    broker: Broker, name: str, host_id: str, spawn: Spawn, seconds: int
 ) -> Callable[[], None]:
     env = {
         "SPB_URL": tahu_url(broker),
@@ -615,13 +690,13 @@ def tahu_edge(
     }
 
     def start() -> None:
-        spawn.append(subprocess.Popen(java("edge", env=env), text=True, stderr=subprocess.DEVNULL))
+        spawn("edge", env)
 
     return start
 
 
 def test_probe_tahu_edge_waits_for_a_valid_primary_host(
-    jar: Path, broker: Broker, spawn: list[subprocess.Popen[str]]
+    jar: Path, broker: Broker, spawn: Spawn
 ) -> None:
     name = group()
     start = tahu_edge(broker, name, f"h-{name}", spawn, seconds=25)
@@ -631,7 +706,7 @@ def test_probe_tahu_edge_waits_for_a_valid_primary_host(
 
 
 def test_probe_tahu_edge_follows_its_primary_host_offline(
-    jar: Path, broker: Broker, spawn: list[subprocess.Popen[str]]
+    jar: Path, broker: Broker, spawn: Spawn
 ) -> None:
     name = group()
     sniffer = Host(broker, groups=(name,))
@@ -659,9 +734,7 @@ def test_probe_tahu_edge_follows_its_primary_host_offline(
     assert session_codes == []
 
 
-def test_probe_tahu_edge_rebirth(
-    jar: Path, broker: Broker, spawn: list[subprocess.Popen[str]]
-) -> None:
+def test_probe_tahu_edge_rebirth(jar: Path, broker: Broker, spawn: Spawn) -> None:
     name = group()
     host = Host(broker, host_id=f"h-{name}", groups=(name,))
     host.start()
@@ -674,9 +747,7 @@ def test_probe_tahu_edge_rebirth(
         host.stop()
 
 
-def test_probe_tahu_host_republishes_state(
-    jar: Path, broker: Broker, spawn: list[subprocess.Popen[str]]
-) -> None:
+def test_probe_tahu_host_republishes_state(jar: Path, broker: Broker, spawn: Spawn) -> None:
     name = group()
     tahu_host(broker, name, spawn)
     result = probe_host_state_republish(broker, f"tahu-{name}")
@@ -684,9 +755,7 @@ def test_probe_tahu_host_republishes_state(
     assert "online STATE republished with the Will timestamp" in result.notes
 
 
-def test_probe_tahu_host_reorder_timeout(
-    jar: Path, broker: Broker, spawn: list[subprocess.Popen[str]]
-) -> None:
+def test_probe_tahu_host_reorder_timeout(jar: Path, broker: Broker, spawn: Spawn) -> None:
     name = group()
     tahu_host(broker, name, spawn)
     result = probe_host_seq_gap(broker, name, TAHU_REORDER_TIMEOUT)
@@ -761,7 +830,7 @@ def test_tahu_reads_every_value_spbcheck_marks_unsupported(jar: Path) -> None:
 
 
 def test_tahu_edge_node_and_spbcheck_host_both_survive_a_broker_restart(
-    jar: Path, restartable_broker: RestartableBroker, spawn: list[subprocess.Popen[str]]
+    jar: Path, restartable_broker: RestartableBroker, spawn: Spawn
 ) -> None:
     """Tahu's Edge Node reconnects with the next bdSeq and waits for the Primary Host's
     new online STATE: the spbcheck Host must republish it, and must not blame the node
@@ -780,7 +849,7 @@ def test_tahu_edge_node_and_spbcheck_host_both_survive_a_broker_restart(
             "SPB_RUN_SECONDS": "45",
             "SPB_PERIOD_MS": "300",
         }
-        spawn.append(subprocess.Popen(java("edge", env=env), text=True, stderr=subprocess.DEVNULL))
+        spawn("edge", env)
         node = host.tracker.node(name, "E1")
         host.wait_for(is_type(MessageType.DDATA), timeout=30)
         before = node.bdseq
@@ -795,7 +864,7 @@ def test_tahu_edge_node_and_spbcheck_host_both_survive_a_broker_restart(
 
 
 def test_tahu_host_follows_the_spbcheck_node_through_a_broker_restart(
-    jar: Path, restartable_broker: RestartableBroker, spawn: list[subprocess.Popen[str]]
+    jar: Path, restartable_broker: RestartableBroker, spawn: Spawn
 ) -> None:
     """The spbcheck node waits for the Tahu Host's STATE again after the restart, and the
     Tahu Host accepts its new session (next bdSeq, new births) without asking for more."""
@@ -809,10 +878,10 @@ def test_tahu_host_follows_the_spbcheck_node_through_a_broker_restart(
     runner = threading.Thread(target=simulator.run, daemon=True)
     try:
         runner.start()
-        read_events(process, "ddata", timeout=30)
+        process.read_events("ddata", timeout=30)
         restartable_broker.restart()
-        events = read_events(process, "nbirth", timeout=60)
-        events += read_events(process, "ddata", timeout=30)
+        events = process.read_events("nbirth", timeout=60)
+        events += process.read_events("ddata", timeout=30)
         assert simulator.bdseq == 1
         node = sniffer.tracker.node(name, "n1")
         sniffer.wait_for(lambda _item: node.online and node.bdseq == 1, timeout=30)

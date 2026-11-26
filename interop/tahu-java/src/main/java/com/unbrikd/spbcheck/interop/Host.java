@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import org.eclipse.tahu.host.HostApplication;
 import org.eclipse.tahu.host.api.MultiHostApplicationEventHandler;
 import org.eclipse.tahu.message.SparkplugBPayloadDecoder;
@@ -31,6 +32,7 @@ import org.eclipse.tahu.util.TopicUtil;
 final class Host implements MultiHostApplicationEventHandler {
 
 	private static final ObjectMapper JSON = new ObjectMapper();
+	private static final CountDownLatch CONNECTED = new CountDownLatch(1);
 
 	static void run(Config config) throws Exception {
 		List<MqttServerDefinition> servers = new ArrayList<>();
@@ -41,7 +43,9 @@ final class Host implements MultiHostApplicationEventHandler {
 				new ArrayList<>(List.of(SparkplugMeta.SPARKPLUG_B_TOPIC_PREFIX + "/" + config.group() + "/#")),
 				servers, null, new SparkplugBPayloadDecoder(), true);
 		host.start(true);
-		// start() connects asynchronously; give it time to subscribe and publish online STATE.
+		// start() connects asynchronously. Wait for the connection, so a slow container start doesn't count, then
+		// give it time to subscribe and publish its online STATE.
+		CONNECTED.await();
 		Thread.sleep(1500);
 		print(emit("started", null).put("host_id", config.hostId()));
 		if (config.writes() != null) {
@@ -83,7 +87,8 @@ final class Host implements MultiHostApplicationEventHandler {
 		}
 	}
 
-	private static void event(String event, SparkplugDescriptor descriptor) {
+	/** Prints one JSON event line on stdout; the Edge Node uses it too. */
+	static void event(String event, SparkplugDescriptor descriptor) {
 		print(emit(event, descriptor));
 	}
 
@@ -103,6 +108,7 @@ final class Host implements MultiHostApplicationEventHandler {
 	@Override
 	public void onConnect(MqttServerName serverName) {
 		event("connect", null);
+		CONNECTED.countDown();
 	}
 
 	@Override

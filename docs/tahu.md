@@ -14,6 +14,8 @@ make interop
 
 It needs Docker. Maven downloads the Tahu jars once into `~/.m2`.
 
+Each Tahu Edge Node or Host prints `connect` when it reaches the broker. The tests start timing Tahu only after that, and allow up to `START_TIMEOUT` (120 s) for the container to start. At the end, the run prints how long the containers took to start.
+
 ## Where they agree
 
 Decoding and encoding of every valid golden payload, Edge Node and Host sessions, rebirths, Primary Host handling, seq-gap handling, broker restarts, every tap rule and every probe.
