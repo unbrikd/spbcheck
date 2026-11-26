@@ -494,6 +494,15 @@ def probe_seq_gap_command(
     _report(probes.probe_host_seq_gap(target, group, reorder_timeout))
 
 
+def _checkout_only() -> None:
+    if not spec_module.in_checkout():
+        typer.echo(
+            "error: this command maintains a spbcheck checkout; run it there after `make sync`",
+            err=True,
+        )
+        raise typer.Exit(1)
+
+
 @app.command("spec-ids")
 def spec_ids(
     checkout: Annotated[
@@ -502,6 +511,7 @@ def spec_ids(
     ],
 ) -> None:
     """Extract the Sparkplug 3.0 requirements into spec/sparkplug-3.0.0-requirements.json."""
+    _checkout_only()
     requirements = spec_module.extract(checkout)
     spec_module.write_requirements(requirements)
     typer.echo(f"{len(requirements)} requirements -> {spec_module.REQUIREMENTS}")
@@ -514,6 +524,7 @@ def coverage(
     ] = False,
 ) -> None:
     """Regenerate COVERAGE.md from the requirements, the violation codes and coverage.yaml."""
+    _checkout_only()
     try:
         text = spec_module.generate()
     except spec_module.CoverageError as error:

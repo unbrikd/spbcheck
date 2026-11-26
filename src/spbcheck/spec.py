@@ -22,10 +22,18 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from spbcheck.codes import CODES
 
+#: The spbcheck checkout these files live in. The commands that use them maintain the
+#: checkout, so an installed spbcheck has none of them (see `in_checkout`).
 ROOT = Path(__file__).resolve().parents[2]
 REQUIREMENTS = ROOT / "spec" / "sparkplug-3.0.0-requirements.json"
 COVERAGE_YAML = ROOT / "coverage.yaml"
 COVERAGE_MD = ROOT / "COVERAGE.md"
+
+
+def in_checkout() -> bool:
+    """spbcheck runs from a checkout (an editable install), not from an installed wheel."""
+    return COVERAGE_YAML.is_file()
+
 
 SPEC_SOURCE = {
     "repository": "https://github.com/eclipse-sparkplug/sparkplug",

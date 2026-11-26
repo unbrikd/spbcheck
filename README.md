@@ -26,7 +26,7 @@ uv run spbcheck --help
 | `decode` | Decodes payload files to JSON. |
 | `record` | Plays scenarios offline and writes what a Host would receive. |
 | `golden` | Writes the golden payload set. |
-| `coverage` | Regenerates `COVERAGE.md`. |
+| `coverage` | Regenerates `COVERAGE.md` (in a checkout). |
 
 Plugins add more commands. [spbcheck-edgex](docs/edgex-device.md) adds `edgex-device`, which emulates one EdgeX device.
 

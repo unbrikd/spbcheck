@@ -23,7 +23,7 @@ Tests assert on codes, not on messages.
 | `service-test` | Not visible on the wire; test it inside the implementation. |
 | `out-of-scope` | Not a rule for a Sparkplug client, or nothing to violate. |
 
-Run `uv run spbcheck coverage` after a change. A test fails if `COVERAGE.md` is stale.
+Run `uv run spbcheck coverage` after a change. A test fails if `COVERAGE.md` is stale. `coverage` and `spec-ids` maintain files in a checkout, so they only run there, not from an installed spbcheck.
 
 ## Optional checks
 

@@ -109,3 +109,18 @@ def test_extract_reads_spec_and_tck_roles(tmp_path: Path) -> None:
     out = tmp_path / "r.json"
     spec.write_requirements(found, out)
     assert spec.load_requirements(out) == found
+
+
+def _must_not_write(*_args: object, **_kwargs: object) -> None:
+    pytest.fail("wrote the requirements outside a checkout")
+
+
+@pytest.mark.parametrize("command", [["coverage", "--check"], ["spec-ids", "."]])
+def test_maintenance_commands_need_a_checkout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: list[str]
+) -> None:
+    monkeypatch.setattr(spec, "COVERAGE_YAML", tmp_path / "coverage.yaml")
+    monkeypatch.setattr(spec, "write_requirements", _must_not_write)  # never the real file
+    result = CliRunner().invoke(app, command)
+    assert result.exit_code == 1
+    assert "maintains a spbcheck checkout" in result.stderr
