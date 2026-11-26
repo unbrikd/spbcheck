@@ -70,7 +70,7 @@ addopts = "-ra --strict-markers"
 markers = [
     "broker: needs a live MQTT broker (Docker Mosquitto)",
     "interop: cross-checks against Eclipse Tahu Java (make test-interop)",
-    "cpp: cross-checks against the C++ shared library (make test)",
+    "encoder: cross-checks another implementation's encoder (SPBCHECK_ENCODER)",
 ]
 
 [tool.coverage.run]

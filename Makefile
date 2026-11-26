@@ -22,7 +22,7 @@ lint: sync ## Check formatting, lint and strict types
 	$(UV) run pyright
 
 test: sync ## Run the tests with coverage (broker tests need Docker)
-	$(UV) run pytest -m "not interop and not cpp" --cov --cov-fail-under=85 $(JUNIT)
+	$(UV) run pytest -m "not interop and not encoder" --cov --cov-fail-under=85 $(JUNIT)
 
 check: lint test ## lint and test: what CI runs on every PR
 

@@ -1,6 +1,6 @@
-"""Sparkplug B payload model and protobuf codec, independent of Eclipse Tahu C.
+"""Sparkplug B payload model and protobuf codec, independent of Eclipse Tahu.
 
-Only the specification file `sparkplug_b.proto` is shared with the C++ services.
+It uses only the specification's `sparkplug_b.proto`.
 Value encoding follows Sparkplug 3.0 section 6.4.16: signed integers travel as
 two's complement in the unsigned protobuf field of their width.
 """

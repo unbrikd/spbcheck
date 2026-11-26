@@ -1,5 +1,5 @@
-"""Golden Sparkplug payloads for cross-checking other implementations (the C++
-library and Tahu).
+"""Golden Sparkplug payloads for cross-checking other implementations (Tahu, or any
+encoder and decoder; see docs/golden.md).
 
 Each case is a `<name>.bin` protobuf payload and a `<name>.json` expected decode.
 Invalid cases have only `<name>.bin` and an entry in `invalid.json` with the reason.
@@ -184,8 +184,9 @@ def invalid_cases() -> dict[str, tuple[bytes, str]]:
 
 
 def unsupported_cases() -> dict[str, bytes]:
-    """Valid Sparkplug with datatypes spbcheck and the C++ library do not carry. Decoders
-    keep every metric and mark those `unsupported`, without a value; nobody re-encodes."""
+    """Valid Sparkplug with datatypes spbcheck does not carry (DataSet, Template, File,
+    arrays). Decoders keep every metric and mark those `unsupported`, without a value;
+    nobody re-encodes."""
     birth = pb.Payload(timestamp=T, seq=0)
     birth.metrics.add(name="bdSeq", datatype=DataType.INT64, long_value=3, timestamp=T)
     birth.metrics.add(

@@ -12,6 +12,12 @@
 
 Use them to test another implementation: it must decode each `.bin` to the same JSON, and its own encodings must decode with `spbcheck decode` to the same values.
 
+To check an encoder automatically, give it a program `ENCODER <golden dir> <output dir>` that writes `<case>.bin` for every `<case>.json` (but `invalid.json`). Each case must decode to its JSON, and each metric value and property type must sit in the same protobuf field as in the golden `.bin` (UInt32 may use `long_value`). Then run:
+
+```sh
+SPBCHECK_ENCODER=/path/to/encoder uv run pytest -m encoder
+```
+
 ## JSON forms
 
 - Bytes: `{"base64": "..."}`.
