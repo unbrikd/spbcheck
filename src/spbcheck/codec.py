@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import math
+import struct
 import tomllib
 from dataclasses import dataclass, field, fields
 from enum import IntEnum
@@ -58,12 +59,30 @@ class DataType(IntEnum):
 
 #: Valid Sparkplug metric datatypes spbcheck does not carry: `decode` keeps such a metric
 #: with `unsupported` set and does not read or check its value.
-UNSUPPORTED_TYPES = frozenset(
-    {DataType.DATASET, DataType.FILE, DataType.TEMPLATE}
-    | {t for t in DataType if t >= DataType.INT8ARRAY}
-)
+UNSUPPORTED_TYPES = frozenset({DataType.DATASET, DataType.FILE, DataType.TEMPLATE})
 
-SCALAR_TYPES = frozenset(DataType) - {DataType.UNKNOWN} - UNSUPPORTED_TYPES
+ARRAY_TYPES = frozenset(t for t in DataType if t >= DataType.INT8ARRAY)
+
+#: Every datatype spbcheck reads and writes values of.
+VALUE_TYPES = frozenset(DataType) - {DataType.UNKNOWN} - UNSUPPORTED_TYPES
+
+SCALAR_TYPES = VALUE_TYPES - ARRAY_TYPES
+
+#: Fixed-width arrays (Sparkplug 3.0, 6.4.16, Array Types): the element's datatype and its
+#: little-endian `struct` format. BooleanArray and StringArray have their own forms.
+_ARRAY_ELEMENTS: dict[DataType, tuple[DataType, str]] = {
+    DataType.INT8ARRAY: (DataType.INT8, "b"),
+    DataType.INT16ARRAY: (DataType.INT16, "h"),
+    DataType.INT32ARRAY: (DataType.INT32, "i"),
+    DataType.INT64ARRAY: (DataType.INT64, "q"),
+    DataType.UINT8ARRAY: (DataType.UINT8, "B"),
+    DataType.UINT16ARRAY: (DataType.UINT16, "H"),
+    DataType.UINT32ARRAY: (DataType.UINT32, "I"),
+    DataType.UINT64ARRAY: (DataType.UINT64, "Q"),
+    DataType.FLOATARRAY: (DataType.FLOAT, "f"),
+    DataType.DOUBLEARRAY: (DataType.DOUBLE, "d"),
+    DataType.DATETIMEARRAY: (DataType.DATETIME, "Q"),
+}
 
 _INT_RANGES: dict[DataType, tuple[int, int]] = {
     DataType.INT8: (-(2**7), 2**7 - 1),
@@ -86,7 +105,11 @@ _INT32_FIELD = {
 }
 _STRING_TYPES = {DataType.STRING, DataType.TEXT, DataType.UUID}
 
-Value = int | float | bool | str | bytes | None
+#: An array's elements: ints, floats (Float/DoubleArray), bools or strs; DateTimeArray
+#: holds epoch milliseconds.
+ArrayValue = list[int] | list[float] | list[bool] | list[str]
+
+Value = int | float | bool | str | bytes | ArrayValue | None
 
 
 @dataclass(frozen=True)
@@ -98,8 +121,8 @@ class DecodeLimits:
     - `metrics`: metrics in the payload.
     - `properties`: keys in one PropertySet.
     - `depth`: PropertySet nesting; a metric's own properties are depth 1.
-    - `value_bytes`: UTF-8 bytes of any string value, or bytes of any bytes value,
-      in metrics, properties, `uuid` and `body`.
+    - `value_bytes`: UTF-8 bytes of any string value, or bytes of any bytes value (arrays
+      included), in metrics, properties, `uuid` and `body`.
     - `name_bytes`: UTF-8 bytes of a metric name or property key.
     """
 
@@ -183,6 +206,63 @@ def _signed(raw: int, bits: int) -> int:
 _BITS = {DataType.INT8: 8, DataType.INT16: 16, DataType.INT32: 32, DataType.INT64: 64}
 
 
+def _encode_array(datatype: DataType, value: Value) -> bytes:
+    """An array's `bytes_value` (Sparkplug 3.0, 6.4.16, Array Types)."""
+    if not isinstance(value, list):
+        raise CodecError(f"{datatype.name} needs a list")
+    items: list[Any] = value
+    if datatype is DataType.BOOLEANARRAY:
+        if not all(isinstance(item, bool) for item in items):
+            raise CodecError("BooleanArray needs bools")
+        bits = bytearray((len(items) + 7) // 8)
+        for index, item in enumerate(items):
+            if item:
+                bits[index // 8] |= 0x80 >> (index % 8)
+        return struct.pack("<I", len(items)) + bytes(bits)
+    if datatype is DataType.STRINGARRAY:
+        if not all(isinstance(item, str) for item in items):
+            raise CodecError("StringArray needs strs")
+        if any("\0" in item for item in items):
+            raise CodecError("a StringArray string can't contain NUL")
+        return b"".join(item.encode("utf-8") + b"\0" for item in items)
+    element, form = _ARRAY_ELEMENTS[datatype]
+    try:
+        if element in _INT_RANGES:
+            numbers: list[int | float] = [_check_int(element, item) for item in items]
+        elif all(isinstance(item, int | float) and not isinstance(item, bool) for item in items):
+            numbers = [float(item) for item in items]
+        else:
+            raise CodecError(f"{datatype.name} needs numbers")
+        return struct.pack(f"<{len(numbers)}{form}", *numbers)
+    except OverflowError as error:
+        raise CodecError(f"{datatype.name}: {error}") from error
+
+
+def _decode_array(datatype: DataType, data: bytes) -> ArrayValue:
+    if datatype is DataType.BOOLEANARRAY:
+        if len(data) < 4:
+            raise CodecError("BooleanArray has no 4-byte count")
+        (count,) = struct.unpack_from("<I", data)
+        size = 4 + (count + 7) // 8
+        if len(data) != size:
+            raise CodecError(f"BooleanArray of {count} values needs {size} bytes, has {len(data)}")
+        return [bool(data[4 + i // 8] & (0x80 >> (i % 8))) for i in range(count)]
+    if datatype is DataType.STRINGARRAY:
+        if not data:
+            return []
+        if not data.endswith(b"\0"):
+            raise CodecError("StringArray does not end with a NUL")
+        try:
+            return [part.decode("utf-8") for part in data[:-1].split(b"\0")]
+        except UnicodeDecodeError as error:
+            raise CodecError(f"StringArray is not UTF-8: {error}") from error
+    form = _ARRAY_ELEMENTS[datatype][1]
+    width = struct.calcsize(form)
+    if len(data) % width:
+        raise CodecError(f"{datatype.name} of {len(data)} bytes is not whole {width}-byte values")
+    return list(struct.unpack(f"<{len(data) // width}{form}", data))
+
+
 def _encode_value(target: pb.Payload.Metric, datatype: DataType, value: Value) -> None:
     if datatype in _INT_RANGES:
         number = _check_int(datatype, value)
@@ -209,6 +289,8 @@ def _encode_value(target: pb.Payload.Metric, datatype: DataType, value: Value) -
         if not isinstance(value, bytes):
             raise CodecError("Bytes needs bytes")
         target.bytes_value = value
+    elif datatype in ARRAY_TYPES:
+        target.bytes_value = _encode_array(datatype, value)
     else:
         raise CodecError(f"datatype {datatype.name} is not supported by spbcheck")
 
@@ -236,10 +318,14 @@ def _decode_value(source: pb.Payload.Metric, datatype: DataType) -> Value:
         DataType.BOOLEAN: "boolean_value",
         DataType.BYTES: "bytes_value",
     }.get(datatype, "string_value" if datatype in _STRING_TYPES else None)
+    if datatype in ARRAY_TYPES:
+        expected = "bytes_value"
     if expected is None:
         raise CodecError(f"datatype {datatype.name} is not supported by spbcheck")
     if kind != expected:
         raise CodecError(f"{datatype.name} metric carries {kind}, expected {expected}")
+    if datatype in ARRAY_TYPES:
+        return _decode_array(datatype, source.bytes_value)
     result: Value = getattr(source, kind)
     return result
 
@@ -438,7 +524,9 @@ def decode(
 
 
 def value_to_json(value: Value) -> Any:
-    """JSON form used by golden files and recordings."""
+    """JSON form used by golden files and recordings; an array is a list of these forms."""
+    if isinstance(value, list):
+        return [value_to_json(item) for item in value]
     if isinstance(value, bytes):
         return {"base64": base64.b64encode(value).decode()}
     if isinstance(value, float) and not math.isfinite(value):
@@ -447,6 +535,11 @@ def value_to_json(value: Value) -> Any:
 
 
 def value_from_json(value: Any) -> Value:
+    if isinstance(value, list):
+        items: list[Any] = [value_from_json(item) for item in value]  # pyright: ignore[reportUnknownVariableType]
+        if any(isinstance(item, list | bytes) or item is None for item in items):
+            raise CodecError(f"an array holds only numbers, bools and strings: {value!r}")
+        return items
     if isinstance(value, dict):
         form: dict[str, object] = value  # type: ignore[assignment]
         if "base64" in form:

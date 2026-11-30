@@ -1,0 +1,14 @@
+{
+  "timestamp": 1700000000000,
+  "metrics": [
+    {
+      "alias": 7,
+      "datatype": "INT16ARRAY",
+      "timestamp": 1700000000000,
+      "value": [
+        -1,
+        2
+      ]
+    }
+  ]
+}

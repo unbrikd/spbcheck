@@ -1,0 +1,16 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 1,
+  "metrics": [
+    {
+      "name": "m",
+      "alias": 1,
+      "datatype": "UINT32ARRAY",
+      "timestamp": 1700000000000,
+      "value": [
+        0,
+        4294967295
+      ]
+    }
+  ]
+}

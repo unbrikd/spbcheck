@@ -1,0 +1,26 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 1,
+  "metrics": [
+    {
+      "name": "m",
+      "alias": 1,
+      "datatype": "BOOLEANARRAY",
+      "timestamp": 1700000000000,
+      "value": [
+        false,
+        false,
+        true,
+        true,
+        false,
+        true,
+        false,
+        false,
+        true,
+        true,
+        false,
+        true
+      ]
+    }
+  ]
+}

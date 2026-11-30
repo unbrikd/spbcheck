@@ -45,7 +45,8 @@ _INT_RANGES = {
     "Uint32": (0, 2**32 - 1),
     "Uint64": (0, 2**64 - 1),
 }
-VALUE_TYPES = frozenset({*_INT_RANGES, "Float32", "Float64", "Bool", "String"})
+_ELEMENT_TYPES = (*_INT_RANGES, "Float32", "Float64", "Bool")
+VALUE_TYPES = frozenset({*_ELEMENT_TYPES, "String", *(f"{t}Array" for t in _ELEMENT_TYPES)})
 
 
 class EdgexError(RuntimeError):
@@ -64,7 +65,17 @@ class Resource:
 
 
 def valid_value(value_type: str, text: str) -> bool:
-    """Whether `text` is a value of this EdgeX valueType, as a device service parses it."""
+    """Whether `text` is a value of this EdgeX valueType, as a device service parses it.
+
+    An array is `[e1,e2]` with each element valid for its element type; spaces after the
+    commas are allowed, as EdgeX's Go services write them."""
+    if value_type.endswith("Array"):
+        element = value_type.removesuffix("Array")
+        items = text.strip()
+        if element not in _ELEMENT_TYPES or not (items.startswith("[") and items.endswith("]")):
+            return False
+        items = items[1:-1].strip()
+        return not items or all(valid_value(element, item.strip()) for item in items.split(","))
     if value_type in _INT_RANGES:
         try:
             number = int(text)

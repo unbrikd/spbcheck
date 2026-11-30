@@ -44,6 +44,39 @@ _SCALARS: dict[DataType, list[tuple[str, object]]] = {
     DataType.BYTES: [("empty", b""), ("bytes", b"\x00\x01\xfe\xff")],
 }
 
+#: Array cases, named `array_<element>_<label>`. `spec` cases are the examples of Sparkplug
+#: 3.0, 6.4.16, where they are right; the edges cover each element's range and the packing.
+_ARRAYS: dict[DataType, list[tuple[str, list[object]]]] = {
+    DataType.INT8ARRAY: [("edges", [-128, -23, -1, 0, 127]), ("empty", [])],
+    DataType.INT16ARRAY: [("spec", [-30000, 30000]), ("edges", [-32768, 32767])],
+    DataType.INT32ARRAY: [("spec", [-1, 315338746]), ("edges", [-(2**31), 2**31 - 1])],
+    DataType.INT64ARRAY: [
+        ("spec", [-4270929666821191986, -3601064768563266876]),
+        ("edges", [-(2**63), 2**63 - 1]),
+    ],
+    DataType.UINT8ARRAY: [("edges", [0, 23, 127, 128, 250, 255])],
+    DataType.UINT16ARRAY: [("spec", [30, 52360]), ("edges", [0, 65535])],
+    DataType.UINT32ARRAY: [("spec", [52, 3293969225]), ("edges", [0, 2**32 - 1])],
+    DataType.UINT64ARRAY: [("spec", [52, 16444743074749521625]), ("edges", [0, 2**64 - 1])],
+    DataType.FLOATARRAY: [
+        ("values", [3.140000104904175, -0.0, 1.5, math.nan, math.inf, -math.inf]),
+        ("empty", []),
+    ],
+    DataType.DOUBLEARRAY: [("values", [math.pi, -0.0, 1e308, math.nan, math.inf, -math.inf])],
+    DataType.BOOLEANARRAY: [
+        # 12 values: the last byte is padded (the spec's example).
+        ("spec", [False, False, True, True, False, True, False, False, True, True, False, True]),
+        ("byte", [True, False, False, False, False, False, False, True]),
+        ("empty", []),
+    ],
+    DataType.STRINGARRAY: [
+        ("spec", ["ABC", "hello"]),
+        ("utf8", ["Grüße ✓", "", "x"]),
+        ("empty", []),
+    ],
+    DataType.DATETIMEARRAY: [("spec", [1256102875335, 1656107875000]), ("t", [0, T])],
+}
+
 
 def valid_cases() -> dict[str, Payload]:
     cases: dict[str, Payload] = {}
@@ -53,6 +86,11 @@ def valid_cases() -> dict[str, Payload]:
             cases[f"scalar_{datatype.name.lower()}_{label}"] = Payload(
                 timestamp=T, seq=1, metrics=[metric]
             )
+    for datatype, arrays in _ARRAYS.items():
+        for label, items in arrays:
+            metric = Metric(name="m", alias=1, datatype=datatype, value=items, timestamp=T)  # type: ignore[arg-type]
+            element = datatype.name.lower().removesuffix("array")
+            cases[f"array_{element}_{label}"] = Payload(timestamp=T, seq=1, metrics=[metric])
     cases["null_metric"] = Payload(
         timestamp=T,
         seq=2,
@@ -164,7 +202,43 @@ def invalid_cases() -> dict[str, tuple[bytes, str]]:
     metric.datatype = DataType.INT32
     metric.is_null = True
     metric.int_value = 5
+
+    def array(datatype: DataType, data: bytes) -> bytes:
+        message = pb.Payload()
+        message.metrics.add(name="m", datatype=datatype, bytes_value=data)
+        return message.SerializeToString()
+
+    array_int_value = pb.Payload()
+    array_int_value.metrics.add(name="m", datatype=DataType.INT32ARRAY, int_value=1)
     return {
+        "array_partial_value": (
+            array(DataType.INT32ARRAY, b"\x01\x00\x00\x00\x02"),
+            "Int32Array bytes are not a whole number of 4-byte values",
+        ),
+        "array_value_field_mismatch": (
+            array_int_value.SerializeToString(),
+            "Int32Array metric carries int_value, not bytes_value",
+        ),
+        "booleanarray_no_count": (
+            array(DataType.BOOLEANARRAY, b"\x01\x00"),
+            "BooleanArray shorter than its 4-byte count",
+        ),
+        "booleanarray_short": (
+            array(DataType.BOOLEANARRAY, (12).to_bytes(4, "little") + b"\x34"),
+            "BooleanArray of 12 values with 1 byte of bits, needs 2",
+        ),
+        "booleanarray_long": (
+            array(DataType.BOOLEANARRAY, (8).to_bytes(4, "little") + b"\x81\x00"),
+            "BooleanArray of 8 values with 2 bytes of bits, needs 1",
+        ),
+        "stringarray_no_nul": (
+            array(DataType.STRINGARRAY, b"ABC\x00hello"),
+            "StringArray whose last string has no NUL",
+        ),
+        "stringarray_not_utf8": (
+            array(DataType.STRINGARRAY, b"\xff\x00"),
+            "StringArray string is not UTF-8",
+        ),
         "null_with_value": (
             null_with_value.SerializeToString(),
             "metric has is_null and a value (birth values rule)",
@@ -184,8 +258,8 @@ def invalid_cases() -> dict[str, tuple[bytes, str]]:
 
 
 def unsupported_cases() -> dict[str, bytes]:
-    """Valid Sparkplug with datatypes spbcheck does not carry (DataSet, Template, File,
-    arrays). Decoders keep every metric and mark those `unsupported`, without a value;
+    """Valid Sparkplug with datatypes spbcheck does not carry (DataSet, Template, File).
+    Decoders keep every metric and mark those `unsupported`, without a value;
     nobody re-encodes."""
     birth = pb.Payload(timestamp=T, seq=0)
     birth.metrics.add(name="bdSeq", datatype=DataType.INT64, long_value=3, timestamp=T)
@@ -205,13 +279,6 @@ def unsupported_cases() -> dict[str, bytes]:
     motor.template_value.metrics.add(name="rpm", datatype=DataType.INT32, int_value=1500)
     birth.metrics.add(
         name="Config", alias=4, datatype=DataType.FILE, bytes_value=b"\x01", timestamp=T
-    )
-    birth.metrics.add(
-        name="Samples",
-        alias=5,
-        datatype=DataType.INT32ARRAY,
-        bytes_value=(1).to_bytes(4, "little") + (2).to_bytes(4, "little"),
-        timestamp=T,
     )
     birth.metrics.add(name="Empty", alias=6, datatype=DataType.DATASET, is_null=True, timestamp=T)
     return {"nbirth": birth.SerializeToString()}
@@ -296,6 +363,13 @@ def command_cases() -> dict[str, tuple[Payload, bool]]:
             ),
             True,
         ),
+        "dcmd_alias_array": (
+            Payload(
+                timestamp=T,
+                metrics=[Metric(alias=7, datatype=DataType.INT16ARRAY, value=[-1, 2], timestamp=T)],
+            ),
+            False,
+        ),
         "dcmd_name_with_datatype": (
             Payload(
                 timestamp=T,
@@ -313,6 +387,7 @@ COMMAND_TYPES: dict[int | str, DataType] = {
     4: DataType.UINT64,
     5: DataType.BOOLEAN,
     6: DataType.INT32,
+    7: DataType.INT16ARRAY,
     "Temperature": DataType.FLOAT,
     "Setpoint": DataType.DOUBLE,
     "Counter": DataType.UINT64,
@@ -383,6 +458,7 @@ def _limit_payload(
     name: str = "m",
     value: str | None = None,
     blob: bytes | None = None,
+    blob_type: DataType = DataType.BYTES,
     properties: int = 0,
     depth: int = 0,
     key: str = "k",
@@ -399,7 +475,7 @@ def _limit_payload(
             metric.datatype = DataType.STRING
             metric.string_value = value
         elif blob is not None:
-            metric.datatype = DataType.BYTES
+            metric.datatype = blob_type
             metric.bytes_value = blob
         else:
             metric.datatype = DataType.INT32
@@ -461,6 +537,16 @@ def limit_cases(limits: DecodeLimits = GOLDEN_LIMITS) -> dict[str, tuple[bytes, 
         ),
         "bytes_at": (_limit_payload(blob=b"\x01" * limits.value_bytes), True, "bytes at limit"),
         "bytes_over": (_limit_payload(blob=b"\x01" * (limits.value_bytes + 1)), False, "bytes"),
+        "array_at": (
+            _limit_payload(blob=b"\x01" * limits.value_bytes, blob_type=DataType.UINT8ARRAY),
+            True,
+            "UInt8Array at the byte limit",
+        ),
+        "array_over": (
+            _limit_payload(blob=b"\x01" * (limits.value_bytes + 1), blob_type=DataType.UINT8ARRAY),
+            False,
+            "UInt8Array one byte over",
+        ),
         "body_over": (_limit_payload(body=b"\x01" * (limits.value_bytes + 1)), False, "body"),
         "name_at": (_limit_payload(name="n" * limits.name_bytes), True, "metric name at limit"),
         "name_over": (_limit_payload(name="n" * (limits.name_bytes + 1)), False, "metric name"),

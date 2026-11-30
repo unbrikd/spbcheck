@@ -1,0 +1,26 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 1,
+  "metrics": [
+    {
+      "name": "m",
+      "alias": 1,
+      "datatype": "DOUBLEARRAY",
+      "timestamp": 1700000000000,
+      "value": [
+        3.141592653589793,
+        -0.0,
+        1e+308,
+        {
+          "float": "nan"
+        },
+        {
+          "float": "inf"
+        },
+        {
+          "float": "-inf"
+        }
+      ]
+    }
+  ]
+}

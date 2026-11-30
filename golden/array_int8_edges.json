@@ -1,0 +1,19 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 1,
+  "metrics": [
+    {
+      "name": "m",
+      "alias": 1,
+      "datatype": "INT8ARRAY",
+      "timestamp": 1700000000000,
+      "value": [
+        -128,
+        -23,
+        -1,
+        0,
+        127
+      ]
+    }
+  ]
+}

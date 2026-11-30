@@ -4,7 +4,8 @@
     "3": "DOUBLE",
     "4": "UINT64",
     "5": "BOOLEAN",
-    "6": "INT32"
+    "6": "INT32",
+    "7": "INT16ARRAY"
   },
   "names": {
     "Temperature": "FLOAT",

@@ -1,4 +1,11 @@
 {
+  "invalid_array_partial_value.bin": "Int32Array bytes are not a whole number of 4-byte values",
+  "invalid_array_value_field_mismatch.bin": "Int32Array metric carries int_value, not bytes_value",
+  "invalid_booleanarray_no_count.bin": "BooleanArray shorter than its 4-byte count",
+  "invalid_booleanarray_short.bin": "BooleanArray of 12 values with 1 byte of bits, needs 2",
+  "invalid_booleanarray_long.bin": "BooleanArray of 8 values with 2 bytes of bits, needs 1",
+  "invalid_stringarray_no_nul.bin": "StringArray whose last string has no NUL",
+  "invalid_stringarray_not_utf8.bin": "StringArray string is not UTF-8",
   "invalid_null_with_value.bin": "metric has is_null and a value (birth values rule)",
   "invalid_truncated.bin": "protobuf message ends mid-field",
   "invalid_datatype_missing.bin": "metric has a value but no datatype or alias",

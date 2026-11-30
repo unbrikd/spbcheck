@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable
 from typing import ClassVar
 
@@ -224,10 +225,14 @@ def test_the_result_is_the_data_after_the_command_with_every_value() -> None:
         ("a:b:Boolean=true", ("a:b", DataType.BOOLEAN, True)),
         ("Name:String=x=y", ("Name", DataType.STRING, "x=y")),
         ("4:UInt64=18446744073709551615", (4, DataType.UINT64, 2**64 - 1)),
+        ("5:Int16Array=[-1, 2]", (5, DataType.INT16ARRAY, [-1, 2])),
+        ("B:BooleanArray=[true,false]", ("B", DataType.BOOLEANARRAY, [True, False])),
+        ('F:FloatArray=[1.5,{"float":"nan"}]', ("F", DataType.FLOATARRAY, [1.5, math.nan])),
     ],
 )
 def test_metric_specs(spec: str, parsed: tuple[object, ...]) -> None:
-    assert parse_metric(spec) == parsed
+    # Compared as text so a NaN element matches.
+    assert repr(parse_metric(spec)) == repr(parsed)
 
 
 @pytest.mark.parametrize(
@@ -240,6 +245,11 @@ def test_metric_specs(spec: str, parsed: tuple[object, ...]) -> None:
         ["--metric", "3:Boolean=1"],
         ["--metric", ""],
         ["--metric", "3:UInt8=300"],  # parses, but is out of range
+        ["--metric", "3:Int8Array=[300]"],
+        ["--metric", "3:DoubleArray=[" + "9" * 400 + "]"],
+        ["--metric", "3:Int8Array=1"],
+        ["--metric", "3:Int8Array=[1"],
+        ["--metric", "3:StringArray=[[1]]"],
         ["--raw", "fff"],  # not whole bytes
     ],
 )
@@ -283,8 +293,10 @@ def test_the_cli_prints_the_answer_with_the_written_values() -> None:
     def node(sent: Message) -> list[tuple[str, Payload]]:
         if "/DCMD/" not in sent.topic:
             return []
-        value = decode(sent.payload, {3: DataType.INT32}).metrics[0].value
-        return [("spBv1.0/g/DDATA/n/d", ddata(9, 3, DataType.INT32, value))]
+        metric = decode(sent.payload, {3: DataType.INT32, 5: DataType.INT16ARRAY}).metrics[0]
+        assert metric.alias is not None
+        assert metric.datatype is not None
+        return [("spBv1.0/g/DDATA/n/d", ddata(9, metric.alias, metric.datatype, metric.value))]
 
     Recorder.node = node
     arguments = ["write", "g", "n", "--device", "d", "--broker", "mqtt://x", "--wait", "1"]
@@ -293,6 +305,11 @@ def test_the_cli_prints_the_answer_with_the_written_values() -> None:
     (data,) = json.loads(result.stdout)["data"]
     assert data["topic"] == "spBv1.0/g/DDATA/n/d"
     assert data["payload"]["metrics"][0]["value"] == 7
+
+    arr = CliRunner().invoke(app, [*arguments, "--metric", "5:Int16Array=[-1, 2]"])
+    assert arr.exit_code == 0, arr.output
+    (arr_data,) = json.loads(arr.stdout)["data"]
+    assert arr_data["payload"]["metrics"][0]["value"] == [-1, 2]
 
 
 def test_a_node_without_aliases_is_written_and_answers_by_name() -> None:

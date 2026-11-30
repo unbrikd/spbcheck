@@ -24,7 +24,7 @@ When the connection drops, the Host and the sniffer reconnect every second. The 
 
 ## `spbcheck write <group> <node> [--device D] --metric KEY:TYPE=VALUE…`
 
-Sends one NCMD (or DCMD) and, with `--wait S`, waits until NDATA/DDATA carries every written value. KEY is an alias (digits) or a name. Prints `{topic, written, data}` and exits 1 if nothing answered in time.
+Sends one NCMD (or DCMD) and, with `--wait S`, waits until NDATA/DDATA carries every written value. KEY is an alias (digits) or a name. An array VALUE is a JSON list, e.g. `5:Int16Array=[1,2]`. Prints `{topic, written, data}` and exits 1 if nothing answered in time.
 
 The default command follows Sparkplug. These options break it on purpose: `--datatypes`, `--no-timestamp`, `--seq N`, `--retain`, `--raw HEX`, `--copies N`.
 

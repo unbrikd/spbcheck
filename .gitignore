@@ -4,3 +4,4 @@ brokers.toml
 *.jsonl
 !recordings/*.jsonl
 interop/tahu-java/target/
+__pycache__/

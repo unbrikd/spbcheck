@@ -20,6 +20,8 @@ It:
 - publishes events on the EdgeX bus like a device service;
 - writes one JSON record per request and per published reading to `--output`.
 
+A resource's TYPE is an EdgeX valueType: `Int8` to `Uint64`, `Float32`, `Float64`, `Bool`, `String`, or an array of one of them but String (`Int32Array`, `BoolArray`, ...). Write an array as `[1,2]`; spaces after the commas are allowed, as EdgeX's Go services write them. The emulator publishes the text as given.
+
 `--put-delay-ms` holds writes back, to test a caller's timeout (`--put-delay-only NAME` for some resources only).
 
 It is not a real device service: it doesn't answer bus commands, device validation or callbacks.

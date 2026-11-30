@@ -26,7 +26,7 @@ steps:
   - {action: sleep, seconds: 0.5}
 ```
 
-Datatypes are the scalar types (Int8 to UUID) and Bytes. Write Bytes as `{base64: ...}` and non-finite floats as `{float: nan}`. Examples are in `scenarios/`.
+Datatypes are the scalar types (Int8 to UUID), Bytes and the arrays (Int8Array to DateTimeArray). Write Bytes as `{base64: ...}`, non-finite floats as `{float: nan}` and arrays as lists, e.g. `[1, 2]`. Examples are in `scenarios/`.
 
 ## Steps
 

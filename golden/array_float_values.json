@@ -1,0 +1,26 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 1,
+  "metrics": [
+    {
+      "name": "m",
+      "alias": 1,
+      "datatype": "FLOATARRAY",
+      "timestamp": 1700000000000,
+      "value": [
+        3.140000104904175,
+        -0.0,
+        1.5,
+        {
+          "float": "nan"
+        },
+        {
+          "float": "inf"
+        },
+        {
+          "float": "-inf"
+        }
+      ]
+    }
+  ]
+}

@@ -287,6 +287,17 @@ def test_only_the_named_resources_can_be_held_back(metadata: Metadata) -> None:
         ("Bool", "1", False),
         ("String", "anything", True),
         ("Binary", "x", False),
+        ("Int32Array", "[1,-2,3]", True),
+        ("Uint8Array", "[0, 255]", True),
+        ("Uint8Array", "[256]", False),
+        ("Float32Array", "[1.00000000e+00,2.5]", True),
+        ("Float64Array", "[1, nan]", False),
+        ("BoolArray", "[true,false]", True),
+        ("BoolArray", "[1]", False),
+        ("Int8Array", "[]", True),
+        ("Int8Array", "[1,,2]", False),
+        ("Int8Array", "1,2", False),
+        ("StringArray", '["a"]', False),
     ],
 )
 def test_values(value_type: str, text: str, valid: bool) -> None:

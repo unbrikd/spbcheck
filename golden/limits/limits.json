@@ -60,6 +60,14 @@
       "accepted": false,
       "reason": "bytes"
     },
+    "array_at.bin": {
+      "accepted": true,
+      "reason": "UInt8Array at the byte limit"
+    },
+    "array_over.bin": {
+      "accepted": false,
+      "reason": "UInt8Array one byte over"
+    },
     "body_over.bin": {
       "accepted": false,
       "reason": "body"

@@ -25,7 +25,7 @@ from pydantic import (
 )
 
 from spbcheck.codec import (
-    SCALAR_TYPES,
+    VALUE_TYPES,
     CodecError,
     DataType,
     Metric,
@@ -46,13 +46,13 @@ def _datatype_name(value: Any) -> Any:
     return value
 
 
-def _scalar(value: DataType) -> DataType:
-    if value not in SCALAR_TYPES:
-        raise ValueError(f"{value.name} is not a scalar type supported by spbcheck")
+def _carried(value: DataType) -> DataType:
+    if value not in VALUE_TYPES:
+        raise ValueError(f"spbcheck carries no {value.name} values")
     return value
 
 
-ScalarType = Annotated[DataType, BeforeValidator(_datatype_name), AfterValidator(_scalar)]
+ValueType = Annotated[DataType, BeforeValidator(_datatype_name), AfterValidator(_carried)]
 
 
 def typed_value(name: str, datatype: DataType, raw: Any) -> Value:
@@ -71,7 +71,7 @@ class _Strict(BaseModel):
 
 class MetricSpec(_Strict):
     name: str
-    datatype: ScalarType
+    datatype: ValueType
     value: Any = None
     alias: int | None = Field(default=None, ge=0)
     writable: bool = False
@@ -106,7 +106,7 @@ class DataStep(_Strict):
     #: False leaves out the payload and metric timestamps.
     timestamps: bool = True
     #: Send these metrics as another datatype than their birth declared.
-    datatypes: dict[str, ScalarType] = Field(default_factory=dict[str, DataType])
+    datatypes: dict[str, ValueType] = Field(default_factory=dict[str, DataType])
     #: Send these metrics under another alias than their birth declared.
     aliases: dict[str, Annotated[int, Field(ge=0)]] = Field(default_factory=dict[str, int])
 

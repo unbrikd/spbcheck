@@ -14,6 +14,7 @@ from spbcheck import plugins, probes
 from spbcheck import record as record_module
 from spbcheck import spec as spec_module
 from spbcheck.codec import (
+    ARRAY_TYPES,
     CodecError,
     DataType,
     DecodeLimits,
@@ -24,6 +25,7 @@ from spbcheck.codec import (
     encode,
     load_limits,
     payload_to_json,
+    value_from_json,
     value_to_json,
 )
 from spbcheck.host import Host, Key, datatypes_of
@@ -310,6 +312,11 @@ def parse_metric(spec: str) -> tuple[Key, DataType, Value]:
             value = text == "true"
         elif datatype in (DataType.STRING, DataType.TEXT, DataType.UUID):
             value = text
+        elif datatype in ARRAY_TYPES:
+            # A JSON list: `[1,2]`, `[true,false]`, `["a"]`, NaN as {"float": "nan"}.
+            value = value_from_json(json.loads(text))
+            if not isinstance(value, list):
+                raise ValueError(text)
         else:
             raise typer.BadParameter(f"{datatype.name} values can't be written from the CLI")
     except ValueError as error:

@@ -43,13 +43,6 @@
       "unsupported": true
     },
     {
-      "name": "Samples",
-      "alias": 5,
-      "datatype": "INT32ARRAY",
-      "timestamp": 1700000000000,
-      "unsupported": true
-    },
-    {
       "name": "Empty",
       "alias": 6,
       "datatype": "DATASET",

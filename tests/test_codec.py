@@ -60,7 +60,6 @@ def test_unsupported_datatypes_keep_the_metric_without_its_value() -> None:
         ("Table", DataType.DATASET),
         ("Motor", DataType.TEMPLATE),
         ("Config", DataType.FILE),
-        ("Samples", DataType.INT32ARRAY),
     ]:
         assert kept[name] == (datatype, True, None), name
     assert kept["Empty"] == (DataType.DATASET, False, None)  # a null DataSet is just null
@@ -68,10 +67,106 @@ def test_unsupported_datatypes_keep_the_metric_without_its_value() -> None:
     # DATA without datatypes: the birth's type says the value is not read.
     data = pb.Payload()
     data.metrics.add(alias=5, bytes_value=b"\x01\x00\x00\x00")
-    decoded = decode(data.SerializeToString(), {5: DataType.INT32ARRAY})
+    decoded = decode(data.SerializeToString(), {5: DataType.FILE})
     assert decoded.metrics[0].unsupported
     with pytest.raises(CodecError, match="no value to encode"):
         encode(payload)
+
+
+def _array_bytes(datatype: DataType, value: object) -> bytes:
+    message = pb.Payload()
+    message.ParseFromString(encode(Payload(metrics=[Metric("m", datatype=datatype, value=value)])))  # type: ignore[arg-type]
+    return message.metrics[0].bytes_value
+
+
+@pytest.mark.parametrize(
+    ("datatype", "value", "raw"),
+    [
+        # The examples of Sparkplug 3.0, 6.4.16, corrected where they contradict its text.
+        (DataType.INT8ARRAY, [-23, 123], b"\xe9\x7b"),
+        (
+            DataType.INT32ARRAY,
+            [123456789, 987654321],
+            bytes.fromhex("15cd5b07b168de3a"),
+        ),
+        (DataType.UINT16ARRAY, [30, 52360], b"\x1e\x00\x88\xcc"),
+        (DataType.FLOATARRAY, [1.5, -2.0], bytes.fromhex("0000c03f000000c0")),
+        (DataType.DOUBLEARRAY, [1.0], bytes.fromhex("000000000000f03f")),
+        (
+            DataType.BOOLEANARRAY,
+            [False, False, True, True, False, True, False, False, True],
+            b"\x09\x00\x00\x00\x34\x80",
+        ),
+        (DataType.STRINGARRAY, ["ABC", "hello"], b"ABC\x00hello\x00"),
+        (DataType.STRINGARRAY, [""], b"\x00"),
+        (DataType.DATETIMEARRAY, [1256102875335], (1256102875335).to_bytes(8, "little")),
+        (DataType.UINT64ARRAY, [], b""),
+    ],
+)
+def test_arrays_pack_little_endian_in_bytes_value(
+    datatype: DataType, value: object, raw: bytes
+) -> None:
+    assert _array_bytes(datatype, value) == raw
+    message = pb.Payload()
+    message.metrics.add(name="m", datatype=datatype, bytes_value=raw)
+    assert decode(message.SerializeToString()).metrics[0].value == value
+
+
+def test_boolean_array_padding_bits_are_ignored() -> None:
+    message = pb.Payload()
+    message.metrics.add(
+        name="m", datatype=DataType.BOOLEANARRAY, bytes_value=b"\x0c\x00\x00\x00\x34\xdf"
+    )
+    assert decode(message.SerializeToString()).metrics[0].value == [
+        False,
+        False,
+        True,
+        True,
+        False,
+        True,
+        False,
+        False,
+        True,
+        True,
+        False,
+        True,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("datatype", "value", "message"),
+    [
+        (DataType.INT8ARRAY, 1, "needs a list"),
+        (DataType.INT8ARRAY, [128], "outside INT8"),
+        (DataType.UINT32ARRAY, [-1], "outside UINT32"),
+        (DataType.INT16ARRAY, [True], "needs an int"),
+        (DataType.FLOATARRAY, [3.5e38], "FLOATARRAY"),
+        (DataType.DOUBLEARRAY, [10**400], "DOUBLEARRAY"),
+        (DataType.DOUBLEARRAY, ["1"], "needs numbers"),
+        (DataType.DOUBLEARRAY, [False], "needs numbers"),
+        (DataType.BOOLEANARRAY, [1], "needs bools"),
+        (DataType.STRINGARRAY, [1], "needs strs"),
+        (DataType.STRINGARRAY, ["a\x00b"], "NUL"),
+        (DataType.DATETIMEARRAY, [-1], "outside DATETIME"),
+    ],
+)
+def test_array_values_must_fit_their_element_type(
+    datatype: DataType, value: object, message: str
+) -> None:
+    with pytest.raises(CodecError, match=message):
+        _array_bytes(datatype, value)
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    [([[1]], "an array holds"), ([None], "an array holds"), ([{"base64": ""}], "an array holds")],
+)
+def test_array_json_holds_only_plain_values(text: object, error: str) -> None:
+    from spbcheck.codec import value_from_json
+
+    with pytest.raises(CodecError, match=error):
+        value_from_json(text)
+    assert value_from_json([1, {"float": "-inf"}]) == [1, -math.inf]
 
 
 @pytest.mark.parametrize(
@@ -210,6 +305,7 @@ def test_each_rejected_limit_case_breaks_one_limit() -> None:
         "string_over": "value_bytes",
         "string_utf8_over": "value_bytes",
         "bytes_over": "value_bytes",
+        "array_over": "value_bytes",
         "body_over": "value_bytes",
         "name_over": "name_bytes",
         "key_over": "name_bytes",

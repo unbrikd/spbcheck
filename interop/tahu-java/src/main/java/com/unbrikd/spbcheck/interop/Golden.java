@@ -32,7 +32,7 @@ import org.eclipse.tahu.model.MetricDataTypeMap;
  *
  * <p>
  * Datatype names are upper case (INT8, UINT64, ...). Bytes are {"base64": ...}, non-finite floats are
- * {"float": "nan" | "inf" | "-inf"}, integers are exact.
+ * {"float": "nan" | "inf" | "-inf"}, integers are exact. An array is a JSON list of these forms.
  */
 final class Golden {
 
@@ -141,6 +141,13 @@ final class Golden {
 	}
 
 	private static JsonNode value(MetricDataType type, Object value) {
+		if (value instanceof Object[] items) {
+			ArrayNode list = NODES.arrayNode();
+			for (Object item : items) {
+				list.add(value(null, item));
+			}
+			return list;
+		}
 		if (value instanceof Date date) {
 			return NODES.numberNode(date.getTime());
 		}
@@ -238,6 +245,16 @@ final class Golden {
 	}
 
 	private static Object toJava(MetricDataType type, JsonNode value) {
+		Class<?> element = type.getClazz().getComponentType();
+		if (element != null && element != byte.class) {
+			// An array: each element as the scalar of the same name without "Array".
+			MetricDataType scalar = datatype(type.toString().replaceAll("Array$", ""));
+			Object items = java.lang.reflect.Array.newInstance(element, value.size());
+			for (int i = 0; i < value.size(); i++) {
+				java.lang.reflect.Array.set(items, i, toJava(scalar, value.get(i)));
+			}
+			return items;
+		}
 		if (value.isObject() && value.has("base64")) {
 			return Base64.getDecoder().decode(value.get("base64").asText());
 		}
@@ -284,7 +301,11 @@ final class Golden {
 				MetricDataType.Int64, MetricDataType.UInt8, MetricDataType.UInt16, MetricDataType.UInt32,
 				MetricDataType.UInt64, MetricDataType.Float, MetricDataType.Double, MetricDataType.Boolean,
 				MetricDataType.String, MetricDataType.DateTime, MetricDataType.Text, MetricDataType.UUID,
-				MetricDataType.Bytes)) {
+				MetricDataType.Bytes, MetricDataType.Int8Array, MetricDataType.Int16Array,
+				MetricDataType.Int32Array, MetricDataType.Int64Array, MetricDataType.UInt8Array,
+				MetricDataType.UInt16Array, MetricDataType.UInt32Array, MetricDataType.UInt64Array,
+				MetricDataType.FloatArray, MetricDataType.DoubleArray, MetricDataType.BooleanArray,
+				MetricDataType.StringArray, MetricDataType.DateTimeArray)) {
 			if (type.toString().equalsIgnoreCase(upper)) {
 				return type;
 			}

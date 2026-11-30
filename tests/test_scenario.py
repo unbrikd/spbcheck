@@ -35,12 +35,25 @@ def test_datatype_names_and_values() -> None:
     assert isinstance(scenario.steps[0], DataStep)
 
 
+def test_array_metrics_take_lists() -> None:
+    scenario = Scenario.model_validate(
+        {
+            "group": "g",
+            "node": "n",
+            "node_metrics": [{"name": "a", "datatype": "Int16Array", "value": [-1, 2]}],
+        }
+    )
+    assert scenario.node_metrics[0].initial == [-1, 2]
+
+
 @pytest.mark.parametrize(
     "change",
     [
         {"group": "a/b"},
         {"node_metrics": [{"name": "x", "datatype": "dataset"}]},
         {"node_metrics": [{"name": "x", "datatype": "nope"}]},
+        {"node_metrics": [{"name": "x", "datatype": "Int8Array", "value": [300]}]},
+        {"node_metrics": [{"name": "x", "datatype": "Int8Array", "value": 1}]},
         {"steps": [{"action": "data", "values": {"missing": 1}}]},
         {"steps": [{"action": "dbirth", "device": "ghost"}]},
         {"steps": [{"action": "explode"}]},

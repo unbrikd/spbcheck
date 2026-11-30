@@ -56,7 +56,18 @@ TAHU_ACCEPTS_INVALID = {
     "invalid_value_field_mismatch.bin",
     "invalid_value_missing.bin",
     "invalid_null_with_value.bin",
+    # Malformed arrays (docs/tahu.md F12): Tahu reads a wrong value field as an empty array,
+    # ignores bytes after the bits, drops a last string without its NUL and replaces bytes
+    # that are not UTF-8.
+    "invalid_array_value_field_mismatch.bin",
+    "invalid_booleanarray_long.bin",
+    "invalid_stringarray_no_nul.bin",
+    "invalid_stringarray_not_utf8.bin",
 }
+
+#: Golden cases Tahu decodes to other values (docs/tahu.md F11): file -> metric -> Tahu's.
+#: Tahu reads a UInt8Array byte of 128 or more as a negative number.
+TAHU_DECODES_DIFFERENTLY = {"array_uint8_edges.bin": {"m": [0, 23, 127, -128, -6, -1]}}
 
 #: What the MQTT tap finds on Tahu's own connections. Empty = clean.
 TAHU_EDGE_TAP_FINDINGS: list[str] = []
@@ -270,6 +281,9 @@ def test_tahu_decodes_golden_payloads_like_spbcheck(jar: Path) -> None:
                 assert "error" in line or "dropped_metrics" in line, name
             continue
         expected = json.loads((GOLDEN / name.replace(".bin", ".json")).read_text(encoding="utf-8"))
+        for metric in expected["metrics"]:
+            if metric.get("name") in TAHU_DECODES_DIFFERENTLY.get(name, {}):
+                metric["value"] = TAHU_DECODES_DIFFERENTLY[name][metric["name"]]
         assert "dropped_metrics" not in line, name
         assert line.get("payload") == expected, name
 

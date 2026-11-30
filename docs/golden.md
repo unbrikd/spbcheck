@@ -6,7 +6,7 @@
 | --- | --- |
 | `<case>.bin` + `<case>.json` | A valid payload and its expected decode. |
 | `invalid_<case>.bin` | Must be rejected as a whole. `invalid.json` gives each reason. |
-| `unsupported/` | Valid payloads with DataSet, Template, File or array metrics. Decoders keep the metric, marked `"unsupported": true`, without a value. |
+| `unsupported/` | Valid payloads with DataSet, Template or File metrics. Decoders keep the metric, marked `"unsupported": true`, without a value. |
 | `commands/` | NCMD and DCMD writes, with and without datatypes. `datatypes.json` stands in for the birth. |
 | `limits/` | Payloads at and just over the limits in `limits.toml`. `limits.json` says which must be accepted. |
 
@@ -22,6 +22,7 @@ SPBCHECK_ENCODER=/path/to/encoder uv run pytest -m encoder
 
 - Bytes: `{"base64": "..."}`.
 - Non-finite floats: `{"float": "nan" | "inf" | "-inf"}`.
+- Arrays (`array_<element>_<label>`): a JSON list of these forms; DateTimeArray as epoch milliseconds. They follow the text of Sparkplug 3.0, 6.4.16: little-endian in `bytes_value`; BooleanArray is a 4-byte count, then the bits, first value in the high bit; StringArray is NUL-terminated UTF-8. Some of the spec's own examples contradict that text; the `spec` cases use the right bytes.
 - Integers are exact, including UInt64 max.
 - Every case uses the timestamp 1700000000000.
 
