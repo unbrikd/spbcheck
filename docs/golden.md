@@ -23,6 +23,7 @@ SPBCHECK_ENCODER=/path/to/encoder uv run pytest -m encoder
 - Bytes: `{"base64": "..."}`.
 - Non-finite floats: `{"float": "nan" | "inf" | "-inf"}`.
 - Arrays (`array_<element>_<label>`): a JSON list of these forms; DateTimeArray as epoch milliseconds. They follow the text of Sparkplug 3.0, 6.4.16: little-endian in `bytes_value`; BooleanArray is a 4-byte count, then the bits, first value in the high bit; StringArray is NUL-terminated UTF-8. Some of the spec's own examples contradict that text; the `spec` cases use the right bytes.
+- Property values (`properties_<label>`): Boolean, Int64, Double and String are plain JSON; any other basic type and a null are `{"type": "INT32", "value": 192}` (`value` null for a null); a PropertySet is `{"set": {...}}` and a PropertySetList `{"sets": [{...}, ...]}`. Keys are sorted within each set.
 - Integers are exact, including UInt64 max.
 - Every case uses the timestamp 1700000000000.
 

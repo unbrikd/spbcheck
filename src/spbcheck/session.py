@@ -13,11 +13,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from spbcheck.codec import (
+    PROPERTY_TYPES,
     CodecError,
     DataType,
     DecodeLimits,
     Metric,
     Payload,
+    Typed,
     decode,
     payload_to_json,
 )
@@ -31,7 +33,6 @@ REBIRTH = "Node Control/Rebirth"
 QUALITY = "Quality"
 QUALITY_CODES = frozenset({0, 192, 500})
 #: Basic types (1..15) plus PropertySet (20) and PropertySetList (21).
-PROPERTY_TYPES = frozenset(range(1, 16)) | {20, 21}
 QOS0_TYPES = frozenset(
     {
         MessageType.NBIRTH,
@@ -306,13 +307,14 @@ class SessionTracker:
         birth = topic.message_type in BIRTH_TYPES
         for metric in payload.metrics:
             label = metric.name or str(metric.alias)
-            for key, (kind, field_name) in metric.property_wire.items():
+            for path, kind, field_name in metric.property_wire:
                 if (kind is None and birth) or (kind is not None and kind not in PROPERTY_TYPES):
                     result.violations.append(
-                        Violation("property-type-invalid", f"{label} property {key}: type {kind}")
+                        Violation("property-type-invalid", f"{label} property {path}: type {kind}")
                     )
-                if key == QUALITY:
-                    value = metric.properties.get(key)
+                if path == QUALITY:
+                    value = metric.properties.get(path)
+                    value = value.value if isinstance(value, Typed) else value
                     if (
                         kind != DataType.INT32
                         or field_name != "int_value"

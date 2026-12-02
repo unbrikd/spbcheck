@@ -24,18 +24,34 @@ pytestmark = pytest.mark.encoder
 GOLDEN = Path(__file__).parents[1] / "golden"
 
 
-def _wire(data: bytes) -> list[tuple[str | None, list[int]]]:
-    """Each metric's value field and its property types. UInt32 may travel in
-    `long_value`, as Tahu writes it (see docs/golden.md)."""
+def _wire(data: bytes) -> list[tuple[str | None, list[tuple[str, int, str | None]]]]:
+    """Each metric's value field and every property's path, type and value field, nested
+    ones too, in key order. UInt32 may travel in `long_value`, as Tahu writes it (see
+    docs/golden.md)."""
+
+    def field(datatype: int, kind: str | None) -> str | None:
+        return "int_value" if datatype == DataType.UINT32 and kind == "long_value" else kind
+
+    def walk(properties: pb.Payload.PropertySet, path: str) -> list[tuple[str, int, str | None]]:
+        result: list[tuple[str, int, str | None]] = []
+        for key, value in sorted(
+            zip(properties.keys, properties.values, strict=True), key=lambda kv: kv[0]
+        ):
+            kind = value.WhichOneof("value")
+            result.append((f"{path}{key}", value.type, field(value.type, kind)))
+            if kind == "propertyset_value":
+                result += walk(value.propertyset_value, f"{path}{key}/")
+            elif kind == "propertysets_value":
+                for index, item in enumerate(value.propertysets_value.propertyset):
+                    result += walk(item, f"{path}{key}[{index}]/")
+        return result
+
     message = pb.Payload()
     message.ParseFromString(data)
-    shape: list[tuple[str | None, list[int]]] = []
-    for metric in message.metrics:
-        field = metric.WhichOneof("value")
-        if metric.datatype == DataType.UINT32 and field == "long_value":
-            field = "int_value"
-        shape.append((field, [value.type for value in metric.properties.values]))
-    return shape
+    return [
+        (field(metric.datatype, metric.WhichOneof("value")), walk(metric.properties, ""))
+        for metric in message.metrics
+    ]
 
 
 @pytest.fixture(scope="module")

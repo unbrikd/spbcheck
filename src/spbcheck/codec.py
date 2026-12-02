@@ -111,6 +111,38 @@ ArrayValue = list[int] | list[float] | list[bool] | list[str]
 
 Value = int | float | bool | str | bytes | ArrayValue | None
 
+#: Property Value Data Types beyond the basic ones (Sparkplug 3.0, 6.4.16).
+PROPERTY_SET = 20
+PROPERTY_SET_LIST = 21
+#: The basic types a property value may have.
+PROPERTY_SCALARS = frozenset(DataType(t) for t in range(1, 16))
+PROPERTY_TYPES = PROPERTY_SCALARS | {PROPERTY_SET, PROPERTY_SET_LIST}
+_PROPERTY_TYPE_NAMES = {
+    **{int(t): t.name for t in PROPERTY_SCALARS},
+    PROPERTY_SET: "PROPERTYSET",
+    PROPERTY_SET_LIST: "PROPERTYSETLIST",
+}
+#: The type a plain Python property value is encoded as.
+_PLAIN_PROPERTY = {
+    bool: DataType.BOOLEAN,
+    int: DataType.INT64,
+    float: DataType.DOUBLE,
+    str: DataType.STRING,
+}
+
+
+@dataclass(frozen=True)
+class Typed:
+    """A property value whose type a plain value would not give (Int32 for `Quality`,
+    say), or a typed null (`value` None). `datatype` is a basic type, PROPERTY_SET or
+    PROPERTY_SET_LIST (null only).
+
+    Other property values: bool, int, float and str are Boolean, Int64, Double and
+    String; a dict is a PropertySet and a list of dicts a PropertySetList."""
+
+    datatype: int
+    value: Any
+
 
 @dataclass(frozen=True)
 class DecodeLimits:
@@ -174,9 +206,10 @@ class Metric:
     unsupported: bool = False
     #: Decoder facts used by the session checks; not part of the value model.
     datatype_on_wire: bool = field(default=False, compare=False, repr=False)
-    #: Property key -> (PropertyValue.type or None if absent, value field name or None).
-    property_wire: dict[str, tuple[int | None, str | None]] = field(
-        default_factory=dict[str, tuple[int | None, str | None]], compare=False, repr=False
+    #: Every property, nested ones too: (path, PropertyValue.type or None if absent,
+    #: value field name or None). A path is `key`, `key/sub` or `key[0]/sub`.
+    property_wire: list[tuple[str, int | None, str | None]] = field(
+        default_factory=list[tuple[str, int | None, str | None]], compare=False, repr=False
     )
 
 
@@ -263,7 +296,9 @@ def _decode_array(datatype: DataType, data: bytes) -> ArrayValue:
     return list(struct.unpack(f"<{len(data) // width}{form}", data))
 
 
-def _encode_value(target: pb.Payload.Metric, datatype: DataType, value: Value) -> None:
+def _encode_value(
+    target: pb.Payload.Metric | pb.Payload.PropertyValue, datatype: DataType, value: Value
+) -> None:
     if datatype in _INT_RANGES:
         number = _check_int(datatype, value)
         if datatype in _INT32_FIELD:
@@ -285,20 +320,22 @@ def _encode_value(target: pb.Payload.Metric, datatype: DataType, value: Value) -
         if not isinstance(value, str):
             raise CodecError(f"{datatype.name} needs a str")
         target.string_value = value
-    elif datatype is DataType.BYTES:
+    elif datatype is DataType.BYTES and isinstance(target, pb.Payload.Metric):
         if not isinstance(value, bytes):
             raise CodecError("Bytes needs bytes")
         target.bytes_value = value
-    elif datatype in ARRAY_TYPES:
+    elif datatype in ARRAY_TYPES and isinstance(target, pb.Payload.Metric):
         target.bytes_value = _encode_array(datatype, value)
     else:
         raise CodecError(f"datatype {datatype.name} is not supported by spbcheck")
 
 
-def _decode_value(source: pb.Payload.Metric, datatype: DataType) -> Value:
+def _decode_value(
+    source: pb.Payload.Metric | pb.Payload.PropertyValue, datatype: DataType, where: str
+) -> Value:
     kind = source.WhichOneof("value")
     if kind is None or kind == "extension_value":
-        raise CodecError(f"metric {source.name!r} has no value and is not null")
+        raise CodecError(f"{where} has no value and is not null")
     if datatype in _INT_RANGES:
         # Accept both integer fields: Tahu C v1.0.21 puts UInt32 in long_value.
         if kind == "int_value":
@@ -306,7 +343,7 @@ def _decode_value(source: pb.Payload.Metric, datatype: DataType) -> Value:
         elif kind == "long_value":
             raw = source.long_value
         else:
-            raise CodecError(f"{datatype.name} metric carries {kind}")
+            raise CodecError(f"{where}: {datatype.name} carries {kind}")
         if datatype in _BITS:
             return _signed(raw, _BITS[datatype])
         value = raw
@@ -323,41 +360,100 @@ def _decode_value(source: pb.Payload.Metric, datatype: DataType) -> Value:
     if expected is None:
         raise CodecError(f"datatype {datatype.name} is not supported by spbcheck")
     if kind != expected:
-        raise CodecError(f"{datatype.name} metric carries {kind}, expected {expected}")
-    if datatype in ARRAY_TYPES:
+        raise CodecError(f"{where}: {datatype.name} carries {kind}, expected {expected}")
+    if isinstance(source, pb.Payload.Metric) and datatype in ARRAY_TYPES:
         return _decode_array(datatype, source.bytes_value)
     result: Value = getattr(source, kind)
     return result
 
 
 def _encode_property(target: pb.Payload.PropertyValue, value: Any) -> None:
-    if isinstance(value, bool):
-        target.type = DataType.BOOLEAN
-        target.boolean_value = value
-    elif isinstance(value, int):
-        target.type = DataType.INT64
-        target.long_value = value & 0xFFFFFFFFFFFFFFFF
-    elif isinstance(value, float):
-        target.type = DataType.DOUBLE
-        target.double_value = value
-    elif isinstance(value, str):
-        target.type = DataType.STRING
-        target.string_value = value
+    if isinstance(value, Typed):
+        target.type = value.datatype
+        if value.value is None:
+            if value.datatype not in PROPERTY_TYPES:
+                raise CodecError(f"{value.datatype} is not a property type")
+            target.is_null = True
+        elif value.datatype in PROPERTY_SCALARS:
+            _encode_value(target, DataType(value.datatype), value.value)
+        else:
+            raise CodecError(f"a typed property value is a basic type, not {value.datatype}")
+    elif isinstance(value, dict):
+        target.type = PROPERTY_SET
+        _encode_set(target.propertyset_value, value)  # pyright: ignore[reportUnknownArgumentType]
+    elif isinstance(value, list):
+        target.type = PROPERTY_SET_LIST
+        target.propertysets_value.SetInParent()
+        for item in value:  # pyright: ignore[reportUnknownVariableType]
+            if not isinstance(item, dict):
+                raise CodecError(f"a PropertySetList holds PropertySets, not {item!r}")
+            _encode_set(target.propertysets_value.propertyset.add(), item)  # pyright: ignore[reportUnknownArgumentType]
+    elif type(value) in _PLAIN_PROPERTY:
+        target.type = _PLAIN_PROPERTY[type(value)]
+        _encode_value(target, _PLAIN_PROPERTY[type(value)], value)
     else:
         raise CodecError(f"unsupported property value {value!r}")
 
 
-def _decode_property(source: pb.Payload.PropertyValue) -> Any:
-    if source.is_null:
-        return None
+def _encode_set(target: pb.Payload.PropertySet, values: dict[str, Any]) -> None:
+    target.SetInParent()
+    for key, value in values.items():
+        target.keys.append(key)
+        _encode_property(target.values.add(), value)
+
+
+def _decode_set(
+    source: pb.Payload.PropertySet,
+    where: str,
+    path: str,
+    wire: list[tuple[str, int | None, str | None]],
+) -> dict[str, Any]:
+    if len(source.keys) != len(source.values):
+        raise CodecError(f"{where}: property keys and values differ in length")
+    result: dict[str, Any] = {}
+    for key, value in zip(source.keys, source.values, strict=True):
+        if key in result:
+            raise CodecError(f"{where}: property {key!r} appears twice")
+        result[key] = _decode_property(value, f"{where} property {key!r}", f"{path}{key}", wire)
+    return result
+
+
+def _decode_property(
+    source: pb.Payload.PropertyValue,
+    where: str,
+    path: str,
+    wire: list[tuple[str, int | None, str | None]],
+) -> Any:
     kind = source.WhichOneof("value")
-    if kind is None or kind in ("propertyset_value", "propertysets_value", "extension_value"):
-        return None
-    raw = getattr(source, kind)
-    datatype = DataType(source.type) if source.type in DataType._value2member_map_ else None
-    if datatype is not None and datatype in _BITS and isinstance(raw, int):
-        return _signed(raw, _BITS[datatype])
-    return raw
+    known = source.type if source.HasField("type") and source.type in PROPERTY_TYPES else None
+    wire.append(
+        (
+            path,
+            source.type if source.HasField("type") else None,
+            "is_null" if source.is_null else kind,
+        )
+    )
+    if source.is_null and kind is not None:
+        raise CodecError(f"{where} is null but carries {kind}")
+    if kind == "propertyset_value" and known in (None, PROPERTY_SET):
+        return _decode_set(source.propertyset_value, where, f"{path}/", wire)
+    if kind == "propertysets_value" and known in (None, PROPERTY_SET_LIST):
+        return [
+            _decode_set(item, where, f"{path}[{index}]/", wire)
+            for index, item in enumerate(source.propertysets_value.propertyset)
+        ]
+    if known is None:
+        # No type, or not a property type: the session reports it; keep what was sent.
+        return (
+            None if source.is_null or kind in (None, "extension_value") else getattr(source, kind)
+        )
+    if source.is_null:
+        return Typed(known, None)
+    if known not in PROPERTY_SCALARS:
+        raise CodecError(f"{where}: {_PROPERTY_TYPE_NAMES[known]} carries {kind}")
+    value = _decode_value(source, DataType(known), where)
+    plain = _PLAIN_PROPERTY.get(type(value))  # pyright: ignore[reportArgumentType]
+    return value if plain == known else Typed(DataType(known), value)
 
 
 def encode(payload: Payload, *, strip_datatypes: bool = False) -> bytes:
@@ -390,9 +486,8 @@ def encode(payload: Payload, *, strip_datatypes: bool = False) -> bytes:
             target.is_historical = True
         if metric.is_transient:
             target.is_transient = True
-        for key, value in metric.properties.items():
-            target.properties.keys.append(key)
-            _encode_property(target.properties.values.add(), value)
+        if metric.properties:
+            _encode_set(target.properties, metric.properties)
         if metric.unsupported:
             raise CodecError(f"metric {metric.name!r} is unsupported: it has no value to encode")
         if metric.is_null or metric.value is None:
@@ -485,12 +580,9 @@ def decode(
             datatype = known.get(alias) if alias is not None else None
             if datatype is None and source.HasField("name"):
                 datatype = known.get(source.name)
-        properties = {
-            key: _decode_property(value)
-            for key, value in zip(source.properties.keys, source.properties.values, strict=False)
-        }
-        if len(source.properties.keys) != len(source.properties.values):
-            raise CodecError("property keys and values differ in length")
+        label = f"metric {source.name or alias!r}"
+        wire: list[tuple[str, int | None, str | None]] = []
+        properties = _decode_set(source.properties, label, "", wire)
         metric = Metric(
             name=source.name if source.HasField("name") else None,
             alias=alias,
@@ -501,13 +593,7 @@ def decode(
             is_transient=source.is_transient,
             properties=properties,
             datatype_on_wire=source.HasField("datatype"),
-            property_wire={
-                key: (
-                    value.type if value.HasField("type") else None,
-                    "is_null" if value.is_null else value.WhichOneof("value"),
-                )
-                for key, value in zip(source.properties.keys, source.properties.values, strict=True)
-            },
+            property_wire=wire,
         )
         if source.is_null and source.WhichOneof("value") is not None:
             raise CodecError(f"metric {metric.name or alias!r} is null but carries a value")
@@ -518,7 +604,7 @@ def decode(
             elif datatype in UNSUPPORTED_TYPES:
                 metric.unsupported = True
             else:
-                metric.value = _decode_value(source, datatype)
+                metric.value = _decode_value(source, datatype, label)
         payload.metrics.append(metric)
     return payload
 
@@ -552,6 +638,42 @@ def value_from_json(value: Any) -> Value:
     raise CodecError(f"unsupported JSON value {value!r}")
 
 
+def property_to_json(value: Any) -> Any:
+    """JSON form of a property value: plain for Boolean, Int64, Double and String;
+    `{"type": "INT32", "value": 192}` for other types and typed nulls; `{"set": {...}}` for
+    a PropertySet and `{"sets": [{...}]}` for a PropertySetList."""
+    if isinstance(value, Typed):
+        return {
+            "type": _PROPERTY_TYPE_NAMES.get(value.datatype, value.datatype),
+            "value": value_to_json(value.value),
+        }
+    if isinstance(value, dict):
+        return {"set": {k: property_to_json(v) for k, v in value.items()}}  # pyright: ignore[reportUnknownVariableType]
+    if isinstance(value, list):
+        return {"sets": [property_to_json(item)["set"] for item in value]}  # pyright: ignore[reportUnknownVariableType]
+    return value_to_json(value)
+
+
+def property_from_json(value: Any) -> Any:
+    form: dict[str, Any] = value if isinstance(value, dict) else {}  # pyright: ignore[reportUnknownVariableType]
+    if form.keys() == {"set"} and isinstance(form["set"], dict):
+        items: dict[str, Any] = form["set"]  # pyright: ignore[reportUnknownVariableType]
+        return {k: property_from_json(v) for k, v in items.items()}
+    if form.keys() == {"sets"} and isinstance(form["sets"], list):
+        sets: list[Any] = form["sets"]  # pyright: ignore[reportUnknownVariableType]
+        if not all(isinstance(item, dict) for item in sets):
+            raise CodecError(f"a PropertySetList holds PropertySets: {value!r}")
+        return [property_from_json({"set": item}) for item in sets]
+    if form.keys() == {"type", "value"}:
+        names = {name: number for number, name in _PROPERTY_TYPE_NAMES.items()}
+        if form["type"] not in names:
+            raise CodecError(f"unknown property type {form['type']!r}")
+        return Typed(names[form["type"]], value_from_json(form["value"]))
+    if isinstance(value, list):
+        raise CodecError(f"a property value is not a list: {value!r}")
+    return value_from_json(value)
+
+
 def payload_to_json(payload: Payload) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key in ("timestamp", "seq", "uuid"):
@@ -580,7 +702,7 @@ def payload_to_json(payload: Payload) -> dict[str, Any]:
             if getattr(metric, flag):
                 item[flag] = True
         if metric.properties:
-            item["properties"] = {k: value_to_json(v) for k, v in metric.properties.items()}
+            item["properties"] = {k: property_to_json(v) for k, v in metric.properties.items()}
         metrics.append(item)
     result["metrics"] = metrics
     return result
@@ -606,7 +728,9 @@ def payload_from_json(data: dict[str, Any]) -> Payload:
                 is_null=bool(item.get("is_null", False)),
                 is_historical=bool(item.get("is_historical", False)),
                 is_transient=bool(item.get("is_transient", False)),
-                properties={k: value_from_json(v) for k, v in item.get("properties", {}).items()},
+                properties={
+                    k: property_from_json(v) for k, v in item.get("properties", {}).items()
+                },
                 unsupported=bool(item.get("unsupported", False)),
             )
         )

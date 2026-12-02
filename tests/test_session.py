@@ -481,6 +481,28 @@ def test_quality_property(value: object, datatype: DataType | None, expected: li
     assert codes(SessionTracker(), quality_birth(value, datatype)) == expected
 
 
+def test_nested_property_types_are_checked_and_only_the_metric_quality() -> None:
+    message = pb.Payload(timestamp=T, seq=0)
+    for name, kind, field, item in [
+        ("bdSeq", DataType.INT64, "long_value", 0),
+        (REBIRTH, DataType.BOOLEAN, "boolean_value", False),
+    ]:
+        metric = message.metrics.add(name=name, datatype=kind, timestamp=T)
+        setattr(metric, field, item)
+    metric = message.metrics.add(name="Temp", datatype=DataType.FLOAT, timestamp=T, float_value=1)
+    metric.properties.keys.append("set")
+    nested = metric.properties.values.add(type=20).propertyset_value
+    nested.keys.extend(["Quality", "untyped"])
+    nested.values.add(type=DataType.STRING, string_value="GOOD")
+    nested.values.add(int_value=1)
+    observation = SessionTracker().observe(
+        Message(f"spBv1.0/{G}/NBIRTH/{N}", message.SerializeToString())
+    )
+    assert [(v.code, v.detail) for v in observation.violations] == [
+        ("property-type-invalid", "Temp property set/untyped: type None")
+    ]
+
+
 def test_command_rules() -> None:
     tracker = born()
 

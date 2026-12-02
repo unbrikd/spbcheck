@@ -63,7 +63,19 @@ TAHU_ACCEPTS_INVALID = {
     "invalid_booleanarray_long.bin",
     "invalid_stringarray_no_nul.bin",
     "invalid_stringarray_not_utf8.bin",
+    # Malformed properties (docs/tahu.md F13): Tahu keeps the last of a repeated key, reads
+    # null with a value as null, and a wrong or missing value field as a default.
+    "invalid_property_key_twice.bin",
+    "invalid_property_null_with_value.bin",
+    "invalid_property_set_field_mismatch.bin",
+    "invalid_property_set_list_field_mismatch.bin",
+    "invalid_property_value_field_mismatch.bin",
+    "invalid_property_value_missing.bin",
 }
+
+#: Valid golden cases Tahu can neither decode (it drops the metric) nor encode: it has no
+#: UUID property type (F13).
+TAHU_CANNOT_READ = {"properties_uuid.bin"}
 
 #: Golden cases Tahu decodes to other values (docs/tahu.md F11): file -> metric -> Tahu's.
 #: Tahu reads a UInt8Array byte of 128 or more as a negative number.
@@ -280,6 +292,9 @@ def test_tahu_decodes_golden_payloads_like_spbcheck(jar: Path) -> None:
             else:
                 assert "error" in line or "dropped_metrics" in line, name
             continue
+        if name in TAHU_CANNOT_READ:
+            assert line.get("dropped_metrics") == 1, name
+            continue
         expected = json.loads((GOLDEN / name.replace(".bin", ".json")).read_text(encoding="utf-8"))
         for metric in expected["metrics"]:
             if metric.get("name") in TAHU_DECODES_DIFFERENTLY.get(name, {}):
@@ -289,15 +304,17 @@ def test_tahu_decodes_golden_payloads_like_spbcheck(jar: Path) -> None:
 
 
 def test_spbcheck_decodes_tahu_encoded_golden_payloads(jar: Path, tmp_path: Path) -> None:
-    subprocess.run(
+    result = subprocess.run(
         java("encode", str(GOLDEN), str(tmp_path), mounts=(tmp_path,)),
         capture_output=True,
         text=True,
         check=True,
         timeout=120,
     )
+    failed = {line.split(":")[0] for line in result.stdout.splitlines()}
+    assert failed == TAHU_CANNOT_READ, result.stdout
     encoded = sorted(tmp_path.glob("*.bin"))
-    assert len(encoded) == len(list(GOLDEN.glob("[!i]*.json")))
+    assert len(encoded) == len(list(GOLDEN.glob("[!i]*.json"))) - len(TAHU_CANNOT_READ)
     field_differences: dict[str, list[str | None]] = {}
     for path in encoded:
         expected = json.loads(
@@ -305,14 +322,38 @@ def test_spbcheck_decodes_tahu_encoded_golden_payloads(jar: Path, tmp_path: Path
         )
         data = path.read_bytes()
         assert payload_to_json(decode(data)) == expected, path.name
-        theirs, ours = pb.Payload(), pb.Payload()
-        theirs.ParseFromString(data)
-        ours.ParseFromString((GOLDEN / path.name).read_bytes())
-        their_fields = [m.WhichOneof("value") for m in theirs.metrics]
-        if their_fields != [m.WhichOneof("value") for m in ours.metrics]:
-            field_differences[path.name] = their_fields
+        their_fields, our_fields = _fields(data), _fields((GOLDEN / path.name).read_bytes())
+        if their_fields != our_fields:
+            field_differences[path.name] = [f for f in their_fields if f not in our_fields]
     # Tahu Java writes UInt32 in long_value; the spec and spbcheck use int_value.
-    assert field_differences == {"scalar_uint32_max.bin": ["long_value"]}
+    assert field_differences == {
+        "scalar_uint32_max.bin": ["long_value"],
+        "properties_types.bin": ["uint32:7:long_value"],
+    }
+
+
+def _fields(data: bytes) -> list[str | None]:
+    """Each metric's value field, then each property's path, type and value field."""
+    message = pb.Payload()
+    message.ParseFromString(data)
+    result: list[str | None] = []
+
+    def walk(properties: pb.Payload.PropertySet, path: str) -> None:
+        for key, value in sorted(
+            zip(properties.keys, properties.values, strict=True), key=lambda kv: kv[0]
+        ):
+            kind = value.WhichOneof("value")
+            result.append(f"{path}{key}:{value.type}:{kind}")
+            if kind == "propertyset_value":
+                walk(value.propertyset_value, f"{path}{key}/")
+            elif kind == "propertysets_value":
+                for index, item in enumerate(value.propertysets_value.propertyset):
+                    walk(item, f"{path}{key}[{index}]/")
+
+    for metric in message.metrics:
+        result.append(metric.WhichOneof("value"))
+        walk(metric.properties, "")
+    return result
 
 
 # -- live sessions ----------------------------------------------------------------------
@@ -789,11 +830,6 @@ def test_tahu_accepts_every_limit_case(jar: Path) -> None:
         assert "payload" in line, line.get("error")
         assert "dropped_metrics" not in line, line["file"]
         ours = payload_to_json(decode((GOLDEN / "limits" / line["file"]).read_bytes()))
-        if line["file"].startswith("depth_"):
-            # spbcheck does not decode nested PropertySets to values yet; Tahu
-            # prints its Java toString. Acceptance is what this case is about.
-            for metric in (*line["payload"]["metrics"], *ours["metrics"]):
-                metric.pop("properties")
         assert line["payload"] == ours, line["file"]
 
 

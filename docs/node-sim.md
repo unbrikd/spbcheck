@@ -46,7 +46,7 @@ Fault steps are in [faults](faults.md).
 
 The simulator applies a write to a `writable` metric when the command names it (by name or alias), has the right datatype and a value, and the node or device is born. It answers with NDATA/DDATA holding the new value. It logs and ignores any other write.
 
-The answer also echoes the String properties the command metric carried, such as a request id. It logs and leaves out the others.
+The answer also echoes the properties the command metric carried, such as a request id, with their types.
 
 `--respond NAME` adds metrics to each answer through a plugin's responder, such as a response metric your product defines. With a responder, a refused write is answered too when the responder adds a metric. See [plugins](plugins.md).
 

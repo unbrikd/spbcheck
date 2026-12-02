@@ -82,7 +82,12 @@ final class Golden {
 					continue; // not a payload case (e.g. invalid.json)
 				}
 				String name = file.getFileName().toString().replaceAll("\\.json$", ".bin");
-				Files.write(out.resolve(name), new SparkplugBPayloadEncoder().getBytes(fromJson(node), false));
+				try {
+					Files.write(out.resolve(name), new SparkplugBPayloadEncoder().getBytes(fromJson(node), false));
+				} catch (Exception e) {
+					// Reported, not fatal: the test lists the cases Tahu can't encode.
+					System.out.println(name + ": " + e.getClass().getSimpleName() + ": " + e.getMessage());
+				}
 			}
 		}
 	}
@@ -131,13 +136,48 @@ final class Golden {
 			}
 			PropertySet properties = metric.getProperties();
 			if (properties != null && !properties.getNames().isEmpty()) {
-				ObjectNode props = item.putObject("properties");
-				for (String key : properties.getNames().stream().sorted().toList()) {
-					props.set(key, plain(properties.getPropertyValue(key).getValue()));
-				}
+				item.set("properties", propertySet(properties).get("set"));
 			}
 		}
 		return result;
+	}
+
+	/** {"set": {...}} with sorted keys; see property(). */
+	private static ObjectNode propertySet(PropertySet set) {
+		ObjectNode result = NODES.objectNode();
+		ObjectNode items = result.putObject("set");
+		for (String key : set.getNames().stream().sorted().toList()) {
+			items.set(key, property(set.getPropertyValue(key)));
+		}
+		return result;
+	}
+
+	/**
+	 * Boolean, Int64, Double and String plain; a PropertySet {"set": ...}, a PropertySetList
+	 * {"sets": [...]}; other types and nulls {"type": "INT32", "value": ...}.
+	 */
+	private static JsonNode property(PropertyValue<?> property) {
+		PropertyDataType type = property.getType();
+		Object value = property.getValue();
+		if (value instanceof PropertySet set) {
+			return propertySet(set);
+		}
+		if (value instanceof List<?> list) {
+			ObjectNode result = NODES.objectNode();
+			ArrayNode sets = result.putArray("sets");
+			for (Object item : list) {
+				sets.add(propertySet((PropertySet) item).get("set"));
+			}
+			return result;
+		}
+		boolean plain = value != null && (type == PropertyDataType.Boolean || type == PropertyDataType.Int64
+				|| type == PropertyDataType.Double || type == PropertyDataType.String);
+		if (plain) {
+			return plain(value);
+		}
+		ObjectNode typed = NODES.objectNode().put("type", type.toString().toUpperCase());
+		typed.set("value", value == null ? NODES.nullNode() : value(null, value));
+		return typed;
 	}
 
 	private static JsonNode value(MetricDataType type, Object value) {
@@ -218,28 +258,60 @@ final class Golden {
 				builder.isTransient(true);
 			}
 			if (item.has("properties")) {
-				PropertySetBuilder props = new PropertySetBuilder();
-				Iterator<Map.Entry<String, JsonNode>> fields = item.get("properties").fields();
-				while (fields.hasNext()) {
-					Map.Entry<String, JsonNode> field = fields.next();
-					props.addProperty(field.getKey(), property(field.getValue()));
-				}
-				builder.properties(props.createPropertySet());
+				builder.properties(propertySet(item.get("properties")));
 			}
 			payload.addMetric(builder.createMetric());
 		}
 		return payload;
 	}
 
+	private static PropertySet propertySet(JsonNode items) throws Exception {
+		PropertySetBuilder props = new PropertySetBuilder();
+		Iterator<Map.Entry<String, JsonNode>> fields = items.fields();
+		while (fields.hasNext()) {
+			Map.Entry<String, JsonNode> field = fields.next();
+			props.addProperty(field.getKey(), property(field.getValue()));
+		}
+		return props.createPropertySet();
+	}
+
 	private static PropertyValue<PropertyDataType> property(JsonNode value) throws Exception {
+		if (value.isObject() && value.has("set")) {
+			return new PropertyValue<>(PropertyDataType.PropertySet, propertySet(value.get("set")));
+		}
+		if (value.isObject() && value.has("sets")) {
+			List<PropertySet> sets = new java.util.ArrayList<>();
+			for (JsonNode item : value.get("sets")) {
+				sets.add(propertySet(item));
+			}
+			return new PropertyValue<>(PropertyDataType.PropertySetList, sets);
+		}
+		if (value.isObject() && value.has("type")) {
+			String name = value.get("type").asText();
+			PropertyDataType type = null;
+			for (PropertyDataType candidate : List.of(PropertyDataType.Int8, PropertyDataType.Int16,
+					PropertyDataType.Int32, PropertyDataType.Int64, PropertyDataType.UInt8, PropertyDataType.UInt16,
+					PropertyDataType.UInt32, PropertyDataType.UInt64, PropertyDataType.Float, PropertyDataType.Double,
+					PropertyDataType.Boolean, PropertyDataType.String, PropertyDataType.DateTime,
+					PropertyDataType.Text)) {
+				if (candidate.toString().equalsIgnoreCase(name)) {
+					type = candidate;
+				}
+			}
+			if (type == null) {
+				throw new IllegalArgumentException("Tahu has no property type " + name);
+			}
+			JsonNode item = value.get("value");
+			return new PropertyValue<>(type, item.isNull() ? null : toJava(datatype(name), item));
+		}
 		if (value.isBoolean()) {
 			return new PropertyValue<>(PropertyDataType.Boolean, value.asBoolean());
 		}
 		if (value.isIntegralNumber()) {
 			return new PropertyValue<>(PropertyDataType.Int64, value.asLong());
 		}
-		if (value.isNumber()) {
-			return new PropertyValue<>(PropertyDataType.Double, value.asDouble());
+		if (value.isNumber() || value.isObject() && value.has("float")) {
+			return new PropertyValue<>(PropertyDataType.Double, (Double) toJava(MetricDataType.Double, value));
 		}
 		return new PropertyValue<>(PropertyDataType.String, value.asText());
 	}

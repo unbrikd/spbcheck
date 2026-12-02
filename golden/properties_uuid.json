@@ -1,0 +1,18 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 0,
+  "metrics": [
+    {
+      "name": "m",
+      "datatype": "INT32",
+      "timestamp": 1700000000000,
+      "value": 1,
+      "properties": {
+        "uuid": {
+          "type": "UUID",
+          "value": "123e4567-e89b-12d3-a456-426614174000"
+        }
+      }
+    }
+  ]
+}

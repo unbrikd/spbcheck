@@ -9,6 +9,7 @@ from spbcheck.codec import (
     DataType,
     Metric,
     Payload,
+    Typed,
     decode,
     encode,
     load_limits,
@@ -254,6 +255,95 @@ def test_properties_keep_signed_and_basic_types() -> None:
         ]
     )
     assert decode(encode(payload)).metrics[0].properties == payload.metrics[0].properties
+
+
+def test_typed_and_nested_properties_round_trip() -> None:
+    properties: dict[str, object] = {
+        "Quality": Typed(DataType.INT32, 500),
+        "null": Typed(DataType.DOUBLE, None),
+        "set": {"low": Typed(DataType.UINT8, 7), "inner": {}},
+        "sets": [{"a": "x"}, {}],
+    }
+    payload = Payload(
+        metrics=[Metric("m", datatype=DataType.INT32, value=1, properties=properties)]
+    )
+    decoded = decode(encode(payload)).metrics[0]
+    assert decoded.properties == properties
+    assert (
+        payload_from_json(payload_to_json(decode(encode(payload)))).metrics[0].properties
+        == properties
+    )
+    assert decoded.property_wire == [
+        ("Quality", DataType.INT32, "int_value"),
+        ("null", DataType.DOUBLE, "is_null"),
+        ("set", 20, "propertyset_value"),
+        ("set/low", DataType.UINT8, "int_value"),
+        ("set/inner", 20, "propertyset_value"),
+        ("sets", 21, "propertysets_value"),
+        ("sets[0]/a", DataType.STRING, "string_value"),
+    ]
+
+
+def test_a_typed_property_of_its_plain_type_decodes_plain() -> None:
+    payload = Payload(
+        metrics=[
+            Metric(
+                "m", datatype=DataType.INT32, value=1, properties={"s": Typed(DataType.STRING, "x")}
+            )
+        ]
+    )
+    assert decode(encode(payload)).metrics[0].properties == {"s": "x"}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        Typed(DataType.BYTES, b"x"),
+        Typed(20, {"a": 1}),
+        Typed(99, None),
+        Typed(DataType.INT8, 300),
+        [{"a": 1}, "x"],
+        None,
+        b"x",
+    ],
+)
+def test_unencodable_properties_are_refused(value: object) -> None:
+    payload = Payload(
+        metrics=[Metric("m", datatype=DataType.INT32, value=1, properties={"p": value})]
+    )
+    with pytest.raises(CodecError):
+        encode(payload)
+
+
+def test_a_property_without_a_valid_type_keeps_what_was_sent() -> None:
+    message = pb.Payload()
+    metric = message.metrics.add(name="m", datatype=DataType.INT32, int_value=1)
+    metric.properties.keys.extend(["none", "bad", "set"])
+    metric.properties.values.add(int_value=5)
+    metric.properties.values.add(type=DataType.BYTES, string_value="x")
+    metric.properties.values.add().propertyset_value.keys.append("k")
+    metric.properties.values[2].propertyset_value.values.add(
+        type=DataType.BOOLEAN, boolean_value=True
+    )
+    decoded = decode(message.SerializeToString()).metrics[0]
+    assert decoded.properties == {"none": 5, "bad": "x", "set": {"k": True}}
+    assert [entry[1] for entry in decoded.property_wire] == [
+        None,
+        DataType.BYTES,
+        None,
+        DataType.BOOLEAN,
+    ]
+
+
+@pytest.mark.parametrize(
+    "form",
+    [{"type": "BYTES", "value": "x"}, {"sets": [1]}, {"set": [1]}, {"other": 1}, [1, 2]],
+)
+def test_bad_property_json_is_refused(form: object) -> None:
+    with pytest.raises(CodecError):
+        payload_from_json(
+            {"metrics": [{"name": "m", "datatype": "INT32", "value": 1, "properties": {"p": form}}]}
+        )
 
 
 def test_mismatched_property_lengths_are_rejected() -> None:

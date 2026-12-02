@@ -17,6 +17,7 @@ from spbcheck.codec import (
     DecodeLimits,
     Metric,
     Payload,
+    Typed,
     decode,
     encode,
     payload_to_json,
@@ -178,6 +179,74 @@ def valid_cases() -> dict[str, Payload]:
             )
         ],
     )
+    # Property values of every basic type, plain and typed, and a typed null. Keys are
+    # sorted so a decoder that keeps them in a map re-encodes the same bytes.
+    cases["properties_types"] = Payload(
+        timestamp=T,
+        seq=0,
+        metrics=[
+            Metric(
+                name="m",
+                datatype=DataType.INT32,
+                value=1,
+                timestamp=T,
+                properties={
+                    "Quality": Typed(DataType.INT32, 192),
+                    "bool": True,
+                    "datetime": Typed(DataType.DATETIME, T),
+                    "double": -0.5,
+                    "engUnit": "degC",
+                    "float": Typed(DataType.FLOAT, 1.5),
+                    "int16": Typed(DataType.INT16, -32768),
+                    "int64": -(2**63),
+                    "int8": Typed(DataType.INT8, -1),
+                    "null": Typed(DataType.STRING, None),
+                    "text": Typed(DataType.TEXT, "a\nb"),
+                    "uint16": Typed(DataType.UINT16, 65535),
+                    "uint32": Typed(DataType.UINT32, 2**32 - 1),
+                    "uint64": Typed(DataType.UINT64, 2**64 - 1),
+                    "uint8": Typed(DataType.UINT8, 255),
+                },
+            )
+        ],
+    )
+    # UUID on its own: Tahu Java has no UUID property type (docs/tahu.md F13).
+    cases["properties_uuid"] = Payload(
+        timestamp=T,
+        seq=0,
+        metrics=[
+            Metric(
+                name="m",
+                datatype=DataType.INT32,
+                value=1,
+                timestamp=T,
+                properties={"uuid": Typed(DataType.UUID, "123e4567-e89b-12d3-a456-426614174000")},
+            )
+        ],
+    )
+    # Nested PropertySets and a PropertySetList (Sparkplug 3.0, 6.4.16), empty ones too.
+    cases["properties_sets"] = Payload(
+        timestamp=T,
+        seq=0,
+        metrics=[
+            Metric(
+                name="m",
+                datatype=DataType.INT32,
+                value=1,
+                timestamp=T,
+                properties={
+                    "empty": {},
+                    "list": [
+                        {"low": 0, "unit": "V"},
+                        {},
+                        {"deep": {"Quality": Typed(DataType.INT32, 0)}},
+                    ],
+                    "none": [],
+                    "range": {"high": 10.0, "low": Typed(DataType.INT32, -10)},
+                },
+            )
+        ],
+    )
     return cases
 
 
@@ -202,6 +271,18 @@ def invalid_cases() -> dict[str, tuple[bytes, str]]:
     metric.datatype = DataType.INT32
     metric.is_null = True
     metric.int_value = 5
+
+    def properties(*values: pb.Payload.PropertyValue, keys: tuple[str, ...] = ("a",)) -> bytes:
+        message = pb.Payload()
+        metric = message.metrics.add(name="m", datatype=DataType.INT32, int_value=1)
+        metric.properties.keys.extend(keys)
+        metric.properties.values.extend(values)
+        return message.SerializeToString()
+
+    prop = pb.Payload.PropertyValue
+    nested_lengths = prop(type=20)
+    nested_lengths.propertyset_value.keys.extend(["x", "y"])
+    nested_lengths.propertyset_value.values.add(type=DataType.INT32, int_value=1)
 
     def array(datatype: DataType, data: bytes) -> bytes:
         message = pb.Payload()
@@ -242,6 +323,38 @@ def invalid_cases() -> dict[str, tuple[bytes, str]]:
         "null_with_value": (
             null_with_value.SerializeToString(),
             "metric has is_null and a value (birth values rule)",
+        ),
+        "property_value_field_mismatch": (
+            properties(prop(type=DataType.STRING, int_value=1)),
+            "String property carries int_value",
+        ),
+        "property_null_with_value": (
+            properties(prop(type=DataType.INT32, is_null=True, int_value=1)),
+            "property has is_null and a value",
+        ),
+        "property_value_missing": (
+            properties(prop(type=DataType.INT32)),
+            "property is neither null nor valued",
+        ),
+        "property_set_field_mismatch": (
+            properties(prop(type=20, string_value="x")),
+            "PropertySet property carries string_value",
+        ),
+        "property_set_list_field_mismatch": (
+            properties(prop(type=21, propertyset_value=pb.Payload.PropertySet())),
+            "PropertySetList property carries propertyset_value",
+        ),
+        "property_key_twice": (
+            properties(
+                prop(type=DataType.INT32, int_value=1),
+                prop(type=DataType.INT32, int_value=2),
+                keys=("a", "a"),
+            ),
+            "PropertySet holds the key 'a' twice",
+        ),
+        "property_nested_lengths": (
+            properties(nested_lengths),
+            "nested PropertySet keys and values differ in length",
         ),
         "truncated": (truncated, "protobuf message ends mid-field"),
         "datatype_missing": (

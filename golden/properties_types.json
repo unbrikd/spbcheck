@@ -1,0 +1,62 @@
+{
+  "timestamp": 1700000000000,
+  "seq": 0,
+  "metrics": [
+    {
+      "name": "m",
+      "datatype": "INT32",
+      "timestamp": 1700000000000,
+      "value": 1,
+      "properties": {
+        "Quality": {
+          "type": "INT32",
+          "value": 192
+        },
+        "bool": true,
+        "datetime": {
+          "type": "DATETIME",
+          "value": 1700000000000
+        },
+        "double": -0.5,
+        "engUnit": "degC",
+        "float": {
+          "type": "FLOAT",
+          "value": 1.5
+        },
+        "int16": {
+          "type": "INT16",
+          "value": -32768
+        },
+        "int64": -9223372036854775808,
+        "int8": {
+          "type": "INT8",
+          "value": -1
+        },
+        "null": {
+          "type": "STRING",
+          "value": null
+        },
+        "text": {
+          "type": "TEXT",
+          "value": "a\nb"
+        },
+        "uint16": {
+          "type": "UINT16",
+          "value": 65535
+        },
+        "uint32": {
+          "type": "UINT32",
+          "value": 4294967295
+        },
+        "uint64": {
+          "type": "UINT64",
+          "value": 18446744073709551615
+        },
+        "uint8": {
+          "type": "UINT8",
+          "value": 255
+        }
+      }
+    }
+  ]
+}

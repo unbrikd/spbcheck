@@ -597,15 +597,15 @@ class NodeSimulator:
                     send()
 
     def _echo(self, spec: MetricSpec, metric: Metric) -> dict[str, object]:
-        """The command metric's String properties, for the answer: other types would not
-        keep their wire type through the codec, so they are logged and left out."""
-        echo: dict[str, object] = {}
-        for key, value in metric.properties.items():
-            if not isinstance(value, str):
-                self.log(f"not echoed: property {key} of {spec.name} is not a String")
-            else:
-                echo[key] = f"{value}-wrong" if spec.answer == "wrong-id" else value
-        if spec.answer == "wrong-id" and not echo:
+        """The command metric's properties, for the answer; `wrong-id` changes the String ones."""
+        echo: dict[str, object] = dict(metric.properties)
+        changed = False
+        if spec.answer == "wrong-id":
+            for key, value in echo.items():
+                if isinstance(value, str):
+                    echo[key] = f"{value}-wrong"
+                    changed = True
+        if spec.answer == "wrong-id" and not changed:
             self.log(f"wrong-id: {spec.name}'s command has no String property to change")
         return echo
 

@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from spbcheck import node_sim as node_sim_module
-from spbcheck.codec import DataType, Metric, Payload, Value, decode, encode
+from spbcheck.codec import DataType, Metric, Payload, Typed, Value, decode, encode
 from spbcheck.mqtt import Broker
 from spbcheck.node_sim import NodeSimulator, Write
 from spbcheck.record import _Wire as Wire
@@ -242,14 +242,14 @@ def test_the_node_can_suppress_or_corrupt_its_answer() -> None:
     assert second.seq == (first.seq or 0) + 1
 
 
-def test_only_string_properties_are_echoed() -> None:
+def test_properties_are_echoed_with_their_types() -> None:
     simulator, wire = node(devices=setpoint_device(None, answer="wrong-id"))
     logged: list[str] = []
     simulator.log = logged.append
-    command(wire, DCMD, Metric(alias=3, datatype=DataType.INT32, value=42, properties={"n": 5}))
+    sent = {"n": 5, "q": Typed(DataType.INT32, 192), "s": {"t": True}}
+    command(wire, DCMD, Metric(alias=3, datatype=DataType.INT32, value=42, properties=sent))
     [(_, payload)] = answers(simulator, wire)
-    assert (payload.metrics[0].value, payload.metrics[0].properties) == (42, {})
-    assert any("property n of Setpoint is not a String" in line for line in logged)
+    assert (payload.metrics[0].value, payload.metrics[0].properties) == (42, sent)
     assert any("no String property to change" in line for line in logged)
 
 
