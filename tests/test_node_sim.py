@@ -12,6 +12,7 @@ from spbcheck import node_sim as node_sim_module
 from spbcheck.codec import DataType, Metric, Payload, Typed, Value, decode, encode
 from spbcheck.mqtt import Broker
 from spbcheck.node_sim import NodeSimulator, Write
+from spbcheck.proto import sparkplug_b_pb2 as pb
 from spbcheck.record import _Wire as Wire
 from spbcheck.scenario import Scenario
 from spbcheck.session import Message
@@ -251,6 +252,22 @@ def test_properties_are_echoed_with_their_types() -> None:
     [(_, payload)] = answers(simulator, wire)
     assert (payload.metrics[0].value, payload.metrics[0].properties) == (42, sent)
     assert any("no String property to change" in line for line in logged)
+
+
+def test_a_property_that_cannot_be_encoded_is_not_echoed_and_the_answer_still_goes_out() -> None:
+    simulator, wire = node(devices=setpoint_device(None))
+    logged: list[str] = []
+    simulator.log = logged.append
+    message = pb.Payload(timestamp=T)
+    metric = message.metrics.add(alias=3, int_value=42)
+    metric.properties.keys.extend(["requestId", "opt"])
+    metric.properties.values.add(type=DataType.STRING, string_value="w-1")
+    metric.properties.values.add(is_null=True)  # no type: allowed outside births
+    assert wire.handler is not None
+    wire.handler(Message(DCMD, message.SerializeToString()))
+    [(_, payload)] = answers(simulator, wire)
+    assert (payload.metrics[0].value, payload.metrics[0].properties) == (42, {"requestId": "w-1"})
+    assert any("not echoed: property opt of Setpoint" in line for line in logged)
 
 
 def _undeclared(_write: Write) -> dict[str, Value]:

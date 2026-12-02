@@ -11,7 +11,9 @@ from collections.abc import Iterator
 
 import pytest
 
+from spbcheck.codec import decode
 from spbcheck.mqtt import Broker
+from spbcheck.proto import sparkplug_b_pb2 as pb
 from spbcheck.scenario import Scenario
 
 MOSQUITTO_IMAGE = (
@@ -133,3 +135,16 @@ def streaming_meter(
             "steps": steps,
         }
     )
+
+
+def wire_fields(data: bytes) -> list[str]:
+    """Where a valid payload puts each value: `:<datatype>:<field>` per metric, then
+    `<path>:<type>:<field>` per property, nested ones too, in path order."""
+    message = pb.Payload()
+    message.ParseFromString(data)
+    result: list[str] = []
+    for metric, decoded in zip(message.metrics, decode(data).metrics, strict=True):
+        result.append(f":{metric.datatype}:{metric.WhichOneof('value')}")
+        wire = sorted(decoded.property_wire, key=lambda entry: entry[0])
+        result += [f"{path}:{kind}:{field}" for path, kind, field in wire]
+    return result

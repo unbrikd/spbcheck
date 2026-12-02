@@ -32,7 +32,6 @@ BDSEQ = "bdSeq"
 REBIRTH = "Node Control/Rebirth"
 QUALITY = "Quality"
 QUALITY_CODES = frozenset({0, 192, 500})
-#: Basic types (1..15) plus PropertySet (20) and PropertySetList (21).
 QOS0_TYPES = frozenset(
     {
         MessageType.NBIRTH,

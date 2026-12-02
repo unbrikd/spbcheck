@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-from conftest import RestartableBroker, streaming_meter
+from conftest import RestartableBroker, streaming_meter, wire_fields
 
 from spbcheck.codec import decode, payload_to_json
 from spbcheck.connection import Role
@@ -34,7 +34,6 @@ from spbcheck.probes import (
     probe_primary_host_wait,
     probe_rebirth,
 )
-from spbcheck.proto import sparkplug_b_pb2 as pb
 from spbcheck.scenario import Scenario, SleepStep, load_scenario
 from spbcheck.session import Observation, Severity
 from spbcheck.tap import Tap
@@ -315,45 +314,21 @@ def test_spbcheck_decodes_tahu_encoded_golden_payloads(jar: Path, tmp_path: Path
     assert failed == TAHU_CANNOT_READ, result.stdout
     encoded = sorted(tmp_path.glob("*.bin"))
     assert len(encoded) == len(list(GOLDEN.glob("[!i]*.json"))) - len(TAHU_CANNOT_READ)
-    field_differences: dict[str, list[str | None]] = {}
+    field_differences: dict[str, list[str]] = {}
     for path in encoded:
         expected = json.loads(
             (GOLDEN / path.name.replace(".bin", ".json")).read_text(encoding="utf-8")
         )
         data = path.read_bytes()
         assert payload_to_json(decode(data)) == expected, path.name
-        their_fields, our_fields = _fields(data), _fields((GOLDEN / path.name).read_bytes())
+        their_fields, our_fields = wire_fields(data), wire_fields((GOLDEN / path.name).read_bytes())
         if their_fields != our_fields:
             field_differences[path.name] = [f for f in their_fields if f not in our_fields]
     # Tahu Java writes UInt32 in long_value; the spec and spbcheck use int_value.
     assert field_differences == {
-        "scalar_uint32_max.bin": ["long_value"],
+        "scalar_uint32_max.bin": [":7:long_value"],
         "properties_types.bin": ["uint32:7:long_value"],
     }
-
-
-def _fields(data: bytes) -> list[str | None]:
-    """Each metric's value field, then each property's path, type and value field."""
-    message = pb.Payload()
-    message.ParseFromString(data)
-    result: list[str | None] = []
-
-    def walk(properties: pb.Payload.PropertySet, path: str) -> None:
-        for key, value in sorted(
-            zip(properties.keys, properties.values, strict=True), key=lambda kv: kv[0]
-        ):
-            kind = value.WhichOneof("value")
-            result.append(f"{path}{key}:{value.type}:{kind}")
-            if kind == "propertyset_value":
-                walk(value.propertyset_value, f"{path}{key}/")
-            elif kind == "propertysets_value":
-                for index, item in enumerate(value.propertysets_value.propertyset):
-                    walk(item, f"{path}{key}[{index}]/")
-
-    for metric in message.metrics:
-        result.append(metric.WhichOneof("value"))
-        walk(metric.properties, "")
-    return result
 
 
 # -- live sessions ----------------------------------------------------------------------

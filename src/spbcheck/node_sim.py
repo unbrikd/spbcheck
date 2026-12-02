@@ -597,14 +597,20 @@ class NodeSimulator:
                     send()
 
     def _echo(self, spec: MetricSpec, metric: Metric) -> dict[str, object]:
-        """The command metric's properties, for the answer; `wrong-id` changes the String ones."""
-        echo: dict[str, object] = dict(metric.properties)
+        """The command metric's properties, for the answer; `wrong-id` changes the String ones.
+        A property that can't be encoded (sent without a type) is logged and left out."""
+        echo: dict[str, object] = {}
         changed = False
-        if spec.answer == "wrong-id":
-            for key, value in echo.items():
-                if isinstance(value, str):
-                    echo[key] = f"{value}-wrong"
-                    changed = True
+        for key, value in metric.properties.items():
+            if spec.answer == "wrong-id" and isinstance(value, str):
+                value, changed = f"{value}-wrong", True
+            # Checked before sending: an answer that fails to encode would skip a seq.
+            try:
+                encode(Payload(metrics=[Metric(key, properties={key: value})]))
+            except CodecError as error:
+                self.log(f"not echoed: property {key} of {spec.name}: {error}")
+                continue
+            echo[key] = value
         if spec.answer == "wrong-id" and not changed:
             self.log(f"wrong-id: {spec.name}'s command has no String property to change")
         return echo
