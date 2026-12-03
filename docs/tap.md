@@ -19,7 +19,8 @@ It checks:
 One JSON line per record. The `record` field says which kind:
 - `packet`: every packet, with time, direction and its main fields;
 - `finding`: violations found on a packet or when the connection closed;
-- `close`: one per connection, with its role, births, message count and DISCONNECT reason.
+- `close`: one per connection, with its role, births, message count and DISCONNECT reason;
+- `unreachable`: a client connected while the broker could not be reached, with the time and the error. The tap closes such a connection at once, so these records show how a client retries.
 
 ## From Python
 

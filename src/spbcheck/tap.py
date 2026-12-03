@@ -106,6 +106,10 @@ class Tap:
             except OSError as error:
                 self.errors.append(f"cannot reach broker: {error}")
                 _close(client)
+                # The client's attempt still counts: its timing shows how it retries.
+                with self._lock:
+                    self._write({"record": "unreachable", "ms": self.clock(), "error": str(error)})
+                    self._lock.notify_all()
                 continue
             upstream.settimeout(None)
             with self._lock:

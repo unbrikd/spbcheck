@@ -134,4 +134,8 @@ def test_tap_survives_garbage_and_unreachable_broker(broker: Broker) -> None:
             assert raw.recv(10) == b""
         assert dead.errors
         assert "cannot reach broker" in dead.errors[0]
+        dead.wait_for(lambda t: any(r["record"] == "unreachable" for r in t.records))
+        record = next(r for r in dead.records if r["record"] == "unreachable")
+        assert isinstance(record["ms"], int)
+        assert record["error"]
     json.dumps(tap.errors)
