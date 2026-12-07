@@ -12,7 +12,7 @@
     <!-- Must match tahu.ref in pins.toml; a test checks this. -->
     <tahu.version>1.0.21</tahu.version>
     <jackson.version>2.23.0</jackson.version>
-    <logback.version>1.5.34</logback.version>
+    <logback.version>1.6.8</logback.version>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
@@ -51,12 +51,12 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.14.1</version>
+        <version>3.16.0</version>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-shade-plugin</artifactId>
-        <version>3.6.0</version>
+        <version>3.6.2</version>
         <executions>
           <execution>
             <phase>package</phase>
