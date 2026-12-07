@@ -6,7 +6,7 @@ requires-python = ">=3.12"
 license = "EPL-2.0"
 dependencies = [
     "paho-mqtt>=2.1,<3",
-    "protobuf>=5.29,<6",
+    "protobuf>=5.29,<8",
     "pydantic>=2.10,<3",
     "pyyaml>=6,<7",
     "typer>=0.15,<1",
@@ -19,10 +19,10 @@ spbcheck = "spbcheck.cli:app"
 dev = [
     "spbcheck-edgex",
     "grpcio-tools>=1.68,<2",
-    "mypy-protobuf>=3.6,<4",
+    "mypy-protobuf>=3.6,<6",
     "pyright>=1.1.390",
-    "pytest>=8.3,<9",
-    "pytest-cov>=6,<7",
+    "pytest>=8.3,<10",
+    "pytest-cov>=6,<8",
     "ruff>=0.9,<1",
     "types-pyyaml>=6",
 ]
