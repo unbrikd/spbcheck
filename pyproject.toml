@@ -19,7 +19,7 @@ spbcheck = "spbcheck.cli:app"
 dev = [
     "spbcheck-edgex",
     "grpcio-tools>=1.68,<2",
-    "mypy-protobuf>=3.6,<4",
+    "mypy-protobuf>=3.6,<6",
     "pyright>=1.1.390",
     "pytest>=8.3,<9",
     "pytest-cov>=6,<7",
