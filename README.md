@@ -28,7 +28,19 @@ uv run spbcheck --help
 | `golden` | Writes the golden payload set. |
 | `coverage` | Regenerates `COVERAGE.md` (in a checkout). |
 
-Plugins add more commands. [spbcheck-edgex](docs/edgex-device.md) adds `edgex-device`, which emulates one EdgeX device.
+## Plugins
+
+Core `spbcheck` checks only Sparkplug B 3.0. Plugins are separate Python packages registered under the `spbcheck.plugins` entry point that extend it with:
+
+- **CLI commands** alongside the core commands;
+- **Session checks** (`host --check NAME`, `sniff --check NAME`) for product-specific contracts on top of Sparkplug;
+- **Simulator responders** (`node-sim --respond NAME`) to answer write commands the way your device does.
+
+Bundled in this repo:
+
+- [`spbcheck-edgex`](docs/edgex-device.md) — adds `spbcheck edgex-device`, which emulates an EdgeX device for testing EdgeX services without hardware.
+
+See [docs/plugins.md](docs/plugins.md) to write your own.
 
 ## Docs
 
