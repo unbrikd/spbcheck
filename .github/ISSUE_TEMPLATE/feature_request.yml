@@ -1,0 +1,11 @@
+name: Feature request
+description: Propose a new Sparkplug B check, probe, or improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: Describe the check, behaviour, or spec requirement (`tck-id-...`) you want added.
+    validations:
+      required: true

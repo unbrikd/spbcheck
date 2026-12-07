@@ -1,0 +1,19 @@
+spbcheck
+Copyright (c) Unbrikd
+
+This project is licensed under the Eclipse Public License 2.0 (EPL-2.0).
+See LICENSE for the full license text.
+
+Third-Party Notices
+-------------------
+
+1. src/spbcheck/proto/sparkplug_b.proto
+   Copied from Eclipse Tahu (https://github.com/eclipse-tahu/tahu),
+   Copyright (c) 2015, 2018 Cirrus Link Solutions and others,
+   licensed under the Eclipse Public License 2.0 (EPL-2.0).
+
+2. spec/sparkplug-3.0.0-requirements.json
+   Extracted requirement identifiers and normative text from the
+   Eclipse Sparkplug 3.0.0 Specification
+   (https://github.com/eclipse-sparkplug/sparkplug, tag v3.0.0),
+   Eclipse Foundation Specification License / EPL-2.0.
