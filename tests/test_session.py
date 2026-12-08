@@ -448,7 +448,7 @@ def test_dbirth_after_data_breaks_birth_order() -> None:
     )
     assert codes(tracker, other) == []
     # Reusing a device's own retired alias for a different metric within the same NBIRTH
-    # session violates node-wide alias uniqueness.
+    # session violates node-wide alias uniqueness, and must not clobber the original owner.
     reused = raw(
         f"DBIRTH/{N}/D",
         Payload(
@@ -459,6 +459,26 @@ def test_dbirth_after_data_breaks_birth_order() -> None:
         strip=False,
     )
     assert codes(tracker, reused) == ["alias-duplicate"]
+    # Original owner ("D", "Level") still owns alias 2, so re-birthing Level with alias 2 is clean.
+    assert codes(tracker, dbirth(6)) == []
+    # Moving Level to a fresh alias retires alias 2 so DDATA using alias 2 is rejected.
+    moved = raw(
+        f"DBIRTH/{N}/D",
+        Payload(
+            timestamp=T,
+            seq=7,
+            metrics=[Metric("Level", alias=4, datatype=DataType.INT32, value=3, timestamp=T)],
+        ),
+        strip=False,
+    )
+    assert codes(tracker, moved) == []
+    assert codes(tracker, ddata(8)) == ["metric-unknown"]
+    # Observer reconnect clears stale unborn_data_devices state.
+    tracker = SessionTracker()
+    tracker.observe(nbirth())
+    assert codes(tracker, ddata(1)) == ["data-device-offline"]
+    tracker.reconnected()
+    assert tracker.node(G, N).unborn_data_devices == set()
 
 
 def test_ddeath_needs_timestamp() -> None:
