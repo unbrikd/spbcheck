@@ -101,6 +101,8 @@ class Tap:
                 continue
             except OSError:
                 return
+            # When the client tried: reaching the broker can take up to the timeout below.
+            accepted_ms = self.clock()
             try:
                 upstream = socket.create_connection(self.upstream, timeout=10)
             except OSError as error:
@@ -108,7 +110,7 @@ class Tap:
                 _close(client)
                 # The client's attempt still counts: its timing shows how it retries.
                 with self._lock:
-                    self._write({"record": "unreachable", "ms": self.clock(), "error": str(error)})
+                    self._write({"record": "unreachable", "ms": accepted_ms, "error": str(error)})
                     self._lock.notify_all()
                 continue
             upstream.settimeout(None)

@@ -139,3 +139,18 @@ def test_tap_survives_garbage_and_unreachable_broker(broker: Broker) -> None:
         assert isinstance(record["ms"], int)
         assert record["error"]
     json.dumps(tap.errors)
+
+
+def test_an_unreachable_record_has_the_time_of_the_attempt(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = [1000]
+
+    def slow_failure(*_args: object, **_kwargs: object) -> socket.socket:
+        now[0] += 10_000  # a broker that doesn't answer: the connect times out
+        raise TimeoutError("timed out")
+
+    with Tap("127.0.0.1", 1, clock=lambda: now[0]) as tap:
+        monkeypatch.setattr(socket, "create_connection", slow_failure)
+        with socket.socket() as raw:
+            raw.connect(("127.0.0.1", tap.port))
+            tap.wait_for(lambda t: any(r["record"] == "unreachable" for r in t.records))
+    assert [r["ms"] for r in tap.records if r["record"] == "unreachable"] == [1000]
