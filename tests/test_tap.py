@@ -4,16 +4,23 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import shutil
 import socket
+import subprocess
+import tempfile
+import time
 import uuid
+from pathlib import Path
 
 import pytest
+from conftest import MOSQUITTO_IMAGE, _free_port
 
 from spbcheck.host import Host
-from spbcheck.mqtt import Broker, Connection, Will
+from spbcheck.mqtt import Broker, BrokerError, Connection, Will
 from spbcheck.node_sim import NodeSimulator
 from spbcheck.scenario import Scenario
-from spbcheck.tap import Tap
+from spbcheck.tap import Tap, client_ssl_context, server_ssl_context
 
 pytestmark = pytest.mark.broker
 
@@ -154,3 +161,209 @@ def test_an_unreachable_record_has_the_time_of_the_attempt(monkeypatch: pytest.M
             raw.connect(("127.0.0.1", tap.port))
             tap.wait_for(lambda t: any(r["record"] == "unreachable" for r in t.records))
     assert [r["ms"] for r in tap.records if r["record"] == "unreachable"] == [1000]
+
+
+def _make_pki(directory: Path) -> dict[str, Path]:
+    """Create a test CA, server cert (127.0.0.1/localhost), client cert, and an untrusted CA."""
+
+    def run(*args: str) -> None:
+        subprocess.run(["openssl", *args], check=True, capture_output=True)
+
+    ext = directory / "san.cnf"
+    ext.write_text("subjectAltName=IP:127.0.0.1,DNS:localhost\n", encoding="utf-8")
+    ca_key, ca_cert = directory / "ca.key", directory / "ca.crt"
+    run(
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "2",
+        "-keyout",
+        str(ca_key),
+        "-out",
+        str(ca_cert),
+        "-subj",
+        "/CN=spbcheck-test-ca",
+    )
+    other_ca = directory / "other-ca.crt"
+    run(
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "2",
+        "-keyout",
+        str(directory / "other-ca.key"),
+        "-out",
+        str(other_ca),
+        "-subj",
+        "/CN=spbcheck-other-ca",
+    )
+    paths: dict[str, Path] = {"ca": ca_cert, "other_ca": other_ca}
+    for name, cn, with_san in (("server", "localhost", True), ("client", "spbcheck-client", False)):
+        key, csr, cert = (
+            directory / f"{name}.key",
+            directory / f"{name}.csr",
+            directory / f"{name}.crt",
+        )
+        run(
+            "req",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            str(key),
+            "-out",
+            str(csr),
+            "-subj",
+            f"/CN={cn}",
+        )
+        sign = [
+            "x509",
+            "-req",
+            "-in",
+            str(csr),
+            "-CA",
+            str(ca_cert),
+            "-CAkey",
+            str(ca_key),
+            "-CAcreateserial",
+            "-out",
+            str(cert),
+            "-days",
+            "2",
+        ]
+        if with_san:
+            sign += ["-extfile", str(ext)]
+        run(*sign)
+        key.chmod(0o644)
+        cert.chmod(0o644)
+        paths[f"{name}_key"], paths[f"{name}_cert"] = key, cert
+    ca_cert.chmod(0o644)
+    return paths
+
+
+def test_tls_and_mtls_through_the_tap() -> None:
+    if shutil.which("docker") is None:
+        if os.environ.get("CI"):
+            pytest.fail("broker tests need Docker in CI")
+        pytest.skip("Docker is not available")
+
+    with tempfile.TemporaryDirectory(prefix="spbcheck-tls-") as cert_root:
+        cert_dir = Path(cert_root)
+        cert_dir.chmod(0o755)
+        pki = _make_pki(cert_dir)
+        port = _free_port()
+        conf = cert_dir / "mosquitto.conf"
+        conf.write_text(
+            "listener 8883 0.0.0.0\n"
+            "allow_anonymous true\n"
+            "cafile /certs/ca.crt\n"
+            "certfile /certs/server.crt\n"
+            "keyfile /certs/server.key\n"
+            "require_certificate true\n",
+            encoding="utf-8",
+        )
+        conf.chmod(0o644)
+        container = subprocess.run(
+            [
+                "docker",
+                "run",
+                "-d",
+                "--rm",
+                "-p",
+                f"127.0.0.1:{port}:8883",
+                "-v",
+                f"{cert_dir}:/certs:ro",
+                MOSQUITTO_IMAGE,
+                "mosquitto",
+                "-c",
+                "/certs/mosquitto.conf",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        try:
+            probe_ssl = client_ssl_context(pki["ca"], pki["client_cert"], pki["client_key"])
+            deadline = time.monotonic() + 20.0
+            while True:
+                try:
+                    with (
+                        socket.create_connection(("127.0.0.1", port), timeout=1) as raw,
+                        probe_ssl.wrap_socket(raw, server_hostname="localhost"),
+                    ):
+                        break
+                except OSError:
+                    if time.monotonic() > deadline:
+                        raise
+                    time.sleep(0.2)
+
+            # Direct mTLS to Mosquitto + TLS-terminating tap with client cert requirement.
+            direct = Broker(
+                f"mqtts://127.0.0.1:{port}",
+                ca_file=str(pki["ca"]),
+                cert_file=str(pki["client_cert"]),
+                key_file=str(pki["client_key"]),
+            )
+            with Tap(
+                "127.0.0.1",
+                port,
+                server_ssl=server_ssl_context(pki["server_cert"], pki["server_key"], pki["ca"]),
+                upstream_ssl=client_ssl_context(pki["ca"], pki["client_cert"], pki["client_key"]),
+                upstream_hostname="localhost",
+            ) as tap:
+                assert tap.url.startswith("mqtts://")
+                plan = scenario()
+                host = Host(direct, host_id=f"h-{uuid.uuid4().hex[:8]}", groups=(plan.group,))
+                host.start()
+                via = Broker(
+                    tap.url,
+                    ca_file=str(pki["ca"]),
+                    cert_file=str(pki["client_cert"]),
+                    key_file=str(pki["client_key"]),
+                )
+                simulator = NodeSimulator(via, plan)
+                simulator.connect()
+                simulator.data({"m": 7}, "d")
+                simulator.disconnect()
+                host.stop()
+                tap.wait_for(lambda t: not t.checker.connections)
+                assert errors(tap) == []
+                assert any(r.get("type") == "CONNECT" for r in tap.records)
+
+                # Wrong CA fails TLS handshake: tap records tls-error and zero new CONNECTs.
+                bad_ca = Broker(
+                    tap.url,
+                    ca_file=str(pki["other_ca"]),
+                    cert_file=str(pki["client_cert"]),
+                    key_file=str(pki["client_key"]),
+                )
+                with pytest.raises(BrokerError):
+                    Connection(bad_ca, timeout=3.0).connect()
+                tap.wait_for(lambda t: any(r["record"] == "tls-error" for r in t.records))
+
+                # Missing client cert on mTLS tap fails handshake too.
+                no_client_cert = Broker(tap.url, ca_file=str(pki["ca"]))
+                with pytest.raises(BrokerError):
+                    Connection(no_client_cert, timeout=3.0).connect()
+
+            # Plain URL with TLS files is refused before connecting.
+            with pytest.raises(BrokerError, match="mqtts://"):
+                Connection(Broker("mqtt://127.0.0.1:1883", ca_file=str(pki["ca"])))
+
+            # Upstream TLS mismatch records unreachable.
+            with Tap(
+                "127.0.0.1",
+                port,
+                upstream_ssl=client_ssl_context(pki["other_ca"]),
+            ) as bad_up:
+                with socket.create_connection(("127.0.0.1", bad_up.port)) as raw:
+                    assert raw.recv(10) == b""
+                bad_up.wait_for(lambda t: any(r["record"] == "unreachable" for r in t.records))
+        finally:
+            subprocess.run(["docker", "rm", "-f", container], check=False, capture_output=True)
