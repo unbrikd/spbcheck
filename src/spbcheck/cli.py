@@ -315,12 +315,16 @@ def tap(
         raise typer.BadParameter("--tls-client-ca requires --tls-cert and --tls-key")
     if bool(upstream_cert) != bool(upstream_key):
         raise typer.BadParameter("--upstream-cert and --upstream-key must be set together")
+    use_upstream_tls = upstream_tls or upstream_ca is not None or upstream_cert is not None
+    if upstream_host is not None and not use_upstream_tls:
+        raise typer.BadParameter(
+            "--upstream-host requires --upstream-tls, --upstream-ca or --upstream-cert"
+        )
     server_ssl = (
         server_ssl_context(tls_cert, tls_key, tls_client_ca)
         if tls_cert is not None and tls_key is not None
         else None
     )
-    use_upstream_tls = upstream_tls or upstream_ca is not None or upstream_cert is not None
     upstream_ssl = (
         client_ssl_context(upstream_ca, upstream_cert, upstream_key) if use_upstream_tls else None
     )

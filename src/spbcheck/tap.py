@@ -136,62 +136,84 @@ class Tap:
                 continue
             except OSError:
                 return
-            # When the client tried: reaching the broker can take up to the timeout below.
+            # When the client tried: reaching the broker or handshaking TLS can take up to 10 s,
+            # so handle each connection on its own thread and never stall other clients or stop().
             accepted_ms = self.clock()
+            with self._lock:
+                self._sockets.add(client)
+            threading.Thread(
+                target=self._handle,
+                args=(client, accepted_ms),
+                daemon=True,
+            ).start()
+
+    def _handle(self, client: socket.socket, accepted_ms: int) -> None:
+        try:
+            upstream: socket.socket = socket.create_connection(self.upstream, timeout=10)
+        except OSError as error:
+            self.errors.append(f"cannot reach broker: {error}")
+            self._release(client)
+            # The client's attempt still counts: its timing shows how it retries.
+            with self._lock:
+                self._write({"record": "unreachable", "ms": accepted_ms, "error": str(error)})
+                self._lock.notify_all()
+            return
+        with self._lock:
+            self._sockets.add(upstream)
+        if self._server_ssl is not None:
+            client.settimeout(10)
             try:
-                upstream: socket.socket = socket.create_connection(self.upstream, timeout=10)
+                tls_client = self._server_ssl.wrap_socket(client, server_side=True)
             except OSError as error:
-                self.errors.append(f"cannot reach broker: {error}")
-                _close(client)
-                # The client's attempt still counts: its timing shows how it retries.
+                self.errors.append(f"client TLS handshake failed: {error}")
+                self._release(client, upstream)
+                with self._lock:
+                    self._write({"record": "tls-error", "ms": accepted_ms, "error": str(error)})
+                    self._lock.notify_all()
+                return
+            with self._lock:
+                self._sockets.discard(client)
+                self._sockets.add(tls_client)
+            client = tls_client
+            client.settimeout(None)
+        if self._upstream_ssl is not None:
+            try:
+                tls_upstream = self._upstream_ssl.wrap_socket(
+                    upstream, server_hostname=self._upstream_hostname
+                )
+            except OSError as error:
+                self.errors.append(f"cannot reach broker over TLS: {error}")
+                self._release(client, upstream)
                 with self._lock:
                     self._write({"record": "unreachable", "ms": accepted_ms, "error": str(error)})
                     self._lock.notify_all()
-                continue
-            if self._server_ssl is not None:
-                client.settimeout(10)
-                try:
-                    client = self._server_ssl.wrap_socket(client, server_side=True)
-                except OSError as error:
-                    self.errors.append(f"client TLS handshake failed: {error}")
-                    _close(client)
-                    _close(upstream)
-                    with self._lock:
-                        self._write({"record": "tls-error", "ms": accepted_ms, "error": str(error)})
-                        self._lock.notify_all()
-                    continue
-                client.settimeout(None)
-            if self._upstream_ssl is not None:
-                try:
-                    upstream = self._upstream_ssl.wrap_socket(
-                        upstream, server_hostname=self._upstream_hostname
-                    )
-                except OSError as error:
-                    self.errors.append(f"cannot reach broker over TLS: {error}")
-                    _close(client)
-                    _close(upstream)
-                    with self._lock:
-                        self._write(
-                            {"record": "unreachable", "ms": accepted_ms, "error": str(error)}
-                        )
-                        self._lock.notify_all()
-                    continue
-            upstream.settimeout(None)
+                return
             with self._lock:
-                self._next_id += 1
-                connection_id = self._next_id
-                self.checker.open(connection_id)
-                self._sockets |= {client, upstream}
-            closed = threading.Event()
-            for source, target, from_client in (
-                (client, upstream, True),
-                (upstream, client, False),
-            ):
-                threading.Thread(
-                    target=self._pump,
-                    args=(connection_id, source, target, from_client, closed),
-                    daemon=True,
-                ).start()
+                self._sockets.discard(upstream)
+                self._sockets.add(tls_upstream)
+            upstream = tls_upstream
+        upstream.settimeout(None)
+        with self._lock:
+            self._next_id += 1
+            connection_id = self._next_id
+            self.checker.open(connection_id)
+        closed = threading.Event()
+        for source, target, from_client in (
+            (client, upstream, True),
+            (upstream, client, False),
+        ):
+            threading.Thread(
+                target=self._pump,
+                args=(connection_id, source, target, from_client, closed),
+                daemon=True,
+            ).start()
+
+    def _release(self, *sockets: socket.socket) -> None:
+        with self._lock:
+            for sock in sockets:
+                self._sockets.discard(sock)
+        for sock in sockets:
+            _close(sock)
 
     def _pump(
         self,
@@ -223,8 +245,7 @@ class Tap:
                 with self._lock:
                     self.checker.close(connection_id, self.clock())
                     self._lock.notify_all()
-            _close(source)
-            _close(target)
+            self._release(source, target)
 
     def _write(self, record: dict[str, Any]) -> None:
         """Called by the checker, always under `_lock`."""
