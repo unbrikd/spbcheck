@@ -225,6 +225,7 @@ class SessionTracker:
             session.rebirth_requested = False
             session.rebirth_pending_ns = None
             session.pending_dbirths = set()
+            session.unborn_data_devices = set()
             for device in session.devices.values():
                 device.online = False
 
@@ -498,7 +499,8 @@ class SessionTracker:
                             "alias-duplicate", f"alias {metric.alias} reused by {metric.name}"
                         )
                     )
-                aliases[metric.alias] = (device, metric.name)
+                elif owner is None:
+                    aliases[metric.alias] = (device, metric.name)
             catalog[metric.name] = MetricInfo(metric.name, metric.datatype, metric.alias)
         return catalog
 
