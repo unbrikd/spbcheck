@@ -33,7 +33,7 @@ from spbcheck.mqtt import Broker, BrokerError, load_broker
 from spbcheck.node_sim import NodeSimulator
 from spbcheck.scenario import load_scenario
 from spbcheck.session import Check
-from spbcheck.tap import Tap
+from spbcheck.tap import Tap, client_ssl_context, server_ssl_context
 from spbcheck.topic import MessageType, Topic
 
 app = typer.Typer(help="Independent Sparkplug B 3.0 reference tools.", no_args_is_help=True)
@@ -49,6 +49,9 @@ PassOpt = Annotated[
 BrokersOpt = Annotated[
     Path | None, typer.Option(help="Broker profile file (default brokers.toml).")
 ]
+CaOpt = Annotated[Path | None, typer.Option(help="CA certificate file (PEM) to trust for TLS.")]
+CertOpt = Annotated[Path | None, typer.Option(help="Client certificate file (PEM) for mTLS.")]
+KeyOpt = Annotated[Path | None, typer.Option(help="Client private key file (PEM) for mTLS.")]
 
 
 def _broker(
@@ -57,9 +60,21 @@ def _broker(
     username: str | None,
     password_env: str | None,
     brokers: Path | None,
+    ca_file: Path | None = None,
+    cert: Path | None = None,
+    key: Path | None = None,
 ) -> Broker:
     try:
-        return load_broker(profile, url, username, password_env, brokers)
+        return load_broker(
+            profile,
+            url,
+            username,
+            password_env,
+            brokers,
+            ca_file=str(ca_file) if ca_file is not None else None,
+            cert_file=str(cert) if cert is not None else None,
+            key_file=str(key) if key is not None else None,
+        )
     except BrokerError as error:
         raise typer.BadParameter(str(error)) from error
 
@@ -141,13 +156,16 @@ def sniff(
     username: UserOpt = None,
     password_env: PassOpt = None,
     brokers: BrokersOpt = None,
+    ca_file: CaOpt = None,
+    cert: CertOpt = None,
+    key: KeyOpt = None,
     group: Annotated[list[str] | None, typer.Option(help="Group id filter (repeatable).")] = None,
     output: Annotated[Path | None, typer.Option(help="JSONL file (default stdout).")] = None,
     check: CheckOpt = None,
     limits: LimitsOpt = None,
 ) -> None:
     """Record and check every Sparkplug message without taking part."""
-    connection = _broker(profile, broker, username, password_env, brokers)
+    connection = _broker(profile, broker, username, password_env, brokers, ca_file, cert, key)
     bounds = _limits(limits)
     active = _checks(check)
     with output.open("a", encoding="utf-8") if output else sys.stdout as sink:
@@ -171,6 +189,9 @@ def host(
     username: UserOpt = None,
     password_env: PassOpt = None,
     brokers: BrokersOpt = None,
+    ca_file: CaOpt = None,
+    cert: CertOpt = None,
+    key: KeyOpt = None,
     group: Annotated[list[str] | None, typer.Option(help="Group id filter (repeatable).")] = None,
     output: Annotated[Path | None, typer.Option(help="JSONL file (default stdout).")] = None,
     rebirth: Annotated[bool, typer.Option(help="Request rebirth on session errors.")] = True,
@@ -178,7 +199,7 @@ def host(
     limits: LimitsOpt = None,
 ) -> None:
     """Run a Sparkplug 3.0 Primary Host that records and checks every message."""
-    connection = _broker(profile, broker, username, password_env, brokers)
+    connection = _broker(profile, broker, username, password_env, brokers, ca_file, cert, key)
     bounds = _limits(limits)
     active = _checks(check)
     with output.open("a", encoding="utf-8") if output else sys.stdout as sink:
@@ -204,6 +225,9 @@ def node_sim(
     username: UserOpt = None,
     password_env: PassOpt = None,
     brokers: BrokersOpt = None,
+    ca_file: CaOpt = None,
+    cert: CertOpt = None,
+    key: KeyOpt = None,
     stay: Annotated[
         bool, typer.Option(help="Stay online after the steps until interrupted.")
     ] = False,
@@ -217,7 +241,7 @@ def node_sim(
         known = ", ".join(sorted(offered)) or "none installed"
         raise typer.BadParameter(f"unknown {respond} ({known})", param_hint="--respond")
     simulator = NodeSimulator(
-        _broker(profile, broker, username, password_env, brokers),
+        _broker(profile, broker, username, password_env, brokers, ca_file, cert, key),
         load_scenario(scenario),
         log=lambda text: typer.echo(text, err=True),
         respond=offered[respond] if respond is not None else None,
@@ -256,13 +280,61 @@ def tap(
     port: Annotated[int, typer.Option(help="Local port to listen on.")] = 18830,
     listen: Annotated[str, typer.Option(help="Local address to listen on.")] = "127.0.0.1",
     output: Annotated[Path | None, typer.Option(help="JSONL file (default stdout).")] = None,
+    tls_cert: Annotated[
+        Path | None, typer.Option(help="Server certificate (PEM) to terminate client TLS.")
+    ] = None,
+    tls_key: Annotated[
+        Path | None, typer.Option(help="Server private key (PEM) to terminate client TLS.")
+    ] = None,
+    tls_client_ca: Annotated[
+        Path | None, typer.Option(help="CA certificate (PEM) requiring mTLS client certs.")
+    ] = None,
+    upstream_tls: Annotated[
+        bool, typer.Option(help="Connect to the upstream broker over TLS.")
+    ] = False,
+    upstream_ca: Annotated[
+        Path | None, typer.Option(help="CA certificate (PEM) for the upstream TLS broker.")
+    ] = None,
+    upstream_cert: Annotated[
+        Path | None, typer.Option(help="Client certificate (PEM) for upstream mTLS.")
+    ] = None,
+    upstream_key: Annotated[
+        Path | None, typer.Option(help="Client private key (PEM) for upstream mTLS.")
+    ] = None,
+    upstream_host: Annotated[
+        str | None, typer.Option(help="Hostname for upstream TLS SNI and verification.")
+    ] = None,
 ) -> None:
     """Proxy MQTT to a broker and report connection-level violations (Will, CONNECT, order)."""
     host, _, upstream_port = upstream.rpartition(":")
     if not host or not upstream_port.isdigit():
         raise typer.BadParameter("upstream must be host:port")
+    if bool(tls_cert) != bool(tls_key):
+        raise typer.BadParameter("--tls-cert and --tls-key must be set together")
+    if tls_client_ca is not None and tls_cert is None:
+        raise typer.BadParameter("--tls-client-ca requires --tls-cert and --tls-key")
+    if bool(upstream_cert) != bool(upstream_key):
+        raise typer.BadParameter("--upstream-cert and --upstream-key must be set together")
+    server_ssl = (
+        server_ssl_context(tls_cert, tls_key, tls_client_ca)
+        if tls_cert is not None and tls_key is not None
+        else None
+    )
+    use_upstream_tls = upstream_tls or upstream_ca is not None or upstream_cert is not None
+    upstream_ssl = (
+        client_ssl_context(upstream_ca, upstream_cert, upstream_key) if use_upstream_tls else None
+    )
     with output.open("a", encoding="utf-8") if output else sys.stdout as sink:
-        proxy = Tap(host, int(upstream_port), listen, port, sink=sink)
+        proxy = Tap(
+            host,
+            int(upstream_port),
+            listen,
+            port,
+            sink=sink,
+            server_ssl=server_ssl,
+            upstream_ssl=upstream_ssl,
+            upstream_hostname=upstream_host,
+        )
         proxy.start()
         typer.echo(f"tap on {listen}:{proxy.port} -> {upstream}", err=True)
         plugins.wait_for_signal()
@@ -359,6 +431,9 @@ def write(
     username: UserOpt = None,
     password_env: PassOpt = None,
     brokers: BrokersOpt = None,
+    ca_file: CaOpt = None,
+    cert: CertOpt = None,
+    key: KeyOpt = None,
 ) -> None:
     """Send an NCMD or DCMD write, and optionally wait for the DATA that answers it.
 
@@ -376,7 +451,7 @@ def write(
             encode(Payload(metrics=[Metric(name="m", datatype=datatype, value=value)]))
     except ValueError as error:
         raise typer.BadParameter(str(error)) from error
-    target = _broker(profile, broker, username, password_env, brokers)
+    target = _broker(profile, broker, username, password_env, brokers, ca_file, cert, key)
     sniffer = Host(target, groups=(group,))
     sniffer.start()
     try:
@@ -464,9 +539,12 @@ def probe_rebirth_command(
     username: UserOpt = None,
     password_env: PassOpt = None,
     brokers: BrokersOpt = None,
+    ca_file: CaOpt = None,
+    cert: CertOpt = None,
+    key: KeyOpt = None,
 ) -> None:
     """Request a rebirth from an online Edge Node and check NBIRTH and every DBIRTH."""
-    target = _broker(profile, broker, username, password_env, brokers)
+    target = _broker(profile, broker, username, password_env, brokers, ca_file, cert, key)
     _report(probes.probe_rebirth(target, group, node, tuple(device or ()), timeout))
 
 
@@ -478,9 +556,12 @@ def probe_host_state_command(
     username: UserOpt = None,
     password_env: PassOpt = None,
     brokers: BrokersOpt = None,
+    ca_file: CaOpt = None,
+    cert: CertOpt = None,
+    key: KeyOpt = None,
 ) -> None:
     """Publish an offline STATE on the Host's id and check that it republishes online."""
-    target = _broker(profile, broker, username, password_env, brokers)
+    target = _broker(profile, broker, username, password_env, brokers, ca_file, cert, key)
     _report(probes.probe_host_state_republish(target, host_id))
 
 
@@ -495,9 +576,12 @@ def probe_seq_gap_command(
     username: UserOpt = None,
     password_env: PassOpt = None,
     brokers: BrokersOpt = None,
+    ca_file: CaOpt = None,
+    cert: CertOpt = None,
+    key: KeyOpt = None,
 ) -> None:
     """Send seq gaps from two scripted nodes and check the Host's Reorder Timeout handling."""
-    target = _broker(profile, broker, username, password_env, brokers)
+    target = _broker(profile, broker, username, password_env, brokers, ca_file, cert, key)
     _report(probes.probe_host_seq_gap(target, group, reorder_timeout))
 
 

@@ -79,6 +79,25 @@ def test_broker_profiles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         load_broker("bad", profiles_file=profiles)
     with pytest.raises(BrokerError):
         _ = load_broker(url="http://h").tls
+    tls_broker = load_broker(
+        url="mqtts://h:8883", ca_file="/ca.pem", cert_file="/c.pem", key_file="/k.pem"
+    )
+    assert (tls_broker.ca_file, tls_broker.cert_file, tls_broker.key_file) == (
+        "/ca.pem",
+        "/c.pem",
+        "/k.pem",
+    )
+    with pytest.raises(BrokerError, match="cert_file and key_file"):
+        load_broker(url="mqtts://h:8883", cert_file="/c.pem")
+    with pytest.raises(BrokerError, match="cert_file and key_file"):
+        load_broker(url="mqtts://h:8883", key_file="/k.pem")
+
+
+def test_tap_cli_rejects_incomplete_tls_options(tmp_path: Path) -> None:
+    cert = str(tmp_path / "c.pem")
+    assert runner.invoke(app, ["tap", "127.0.0.1:1883", "--tls-cert", cert]).exit_code == 2
+    assert runner.invoke(app, ["tap", "127.0.0.1:1883", "--tls-client-ca", cert]).exit_code == 2
+    assert runner.invoke(app, ["tap", "127.0.0.1:1883", "--upstream-cert", cert]).exit_code == 2
 
 
 def test_example_profile_file_has_no_secrets() -> None:

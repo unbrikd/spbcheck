@@ -5,8 +5,8 @@ every byte unchanged in both directions and parses a copy with
 `spbcheck.mqtt_packets`, so `ConnectionChecker` can judge the CONNECT (Will, clean
 session), SUBSCRIBE, PUBLISH order and DISCONNECT of each client. Its JSON records
 (every packet with its time, findings, and a summary when a connection closes) go to
-`sink`, or stay in `records` when there is no sink. Plain TCP only: a TLS client
-would need the tap to terminate TLS, which tests do not need.
+`sink`, or stay in `records` when there is no sink. With `server_ssl` and/or
+`upstream_ssl` it terminates client TLS and/or opens TLS to the upstream broker.
 """
 
 from __future__ import annotations
@@ -14,13 +14,41 @@ from __future__ import annotations
 import contextlib
 import json
 import socket
+import ssl
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import IO, Any
 
 from spbcheck.connection import ConnectionChecker, Finding
 from spbcheck.mqtt_packets import PacketError, Stream
+
+
+def server_ssl_context(
+    cert_file: str | Path, key_file: str | Path, client_ca: str | Path | None = None
+) -> ssl.SSLContext:
+    """Build a server TLS context for the tap's listening side."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(certfile=str(cert_file), keyfile=str(key_file))
+    if client_ca is not None:
+        context.load_verify_locations(cafile=str(client_ca))
+        context.verify_mode = ssl.CERT_REQUIRED
+    return context
+
+
+def client_ssl_context(
+    ca_file: str | Path | None = None,
+    cert_file: str | Path | None = None,
+    key_file: str | Path | None = None,
+) -> ssl.SSLContext:
+    """Build a client TLS context for the tap's upstream broker side."""
+    context = ssl.create_default_context(cafile=str(ca_file) if ca_file is not None else None)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    if cert_file is not None and key_file is not None:
+        context.load_cert_chain(certfile=str(cert_file), keyfile=str(key_file))
+    return context
 
 
 class Tap:
@@ -32,8 +60,14 @@ class Tap:
         listen_port: int = 0,
         sink: IO[str] | None = None,
         clock: Callable[[], int] = lambda: time.time_ns() // 1_000_000,
+        server_ssl: ssl.SSLContext | None = None,
+        upstream_ssl: ssl.SSLContext | None = None,
+        upstream_hostname: str | None = None,
     ) -> None:
         self.upstream = (upstream_host, upstream_port)
+        self._server_ssl = server_ssl
+        self._upstream_ssl = upstream_ssl
+        self._upstream_hostname = upstream_hostname or upstream_host
         self.checker = ConnectionChecker(self._write)
         self.clock = clock
         self._sink = sink
@@ -54,7 +88,8 @@ class Tap:
 
     @property
     def url(self) -> str:
-        return f"mqtt://127.0.0.1:{self.port}"
+        scheme = "mqtts" if self._server_ssl is not None else "mqtt"
+        return f"{scheme}://127.0.0.1:{self.port}"
 
     def start(self) -> Tap:
         self._thread.start()
@@ -104,7 +139,7 @@ class Tap:
             # When the client tried: reaching the broker can take up to the timeout below.
             accepted_ms = self.clock()
             try:
-                upstream = socket.create_connection(self.upstream, timeout=10)
+                upstream: socket.socket = socket.create_connection(self.upstream, timeout=10)
             except OSError as error:
                 self.errors.append(f"cannot reach broker: {error}")
                 _close(client)
@@ -113,6 +148,34 @@ class Tap:
                     self._write({"record": "unreachable", "ms": accepted_ms, "error": str(error)})
                     self._lock.notify_all()
                 continue
+            if self._server_ssl is not None:
+                client.settimeout(10)
+                try:
+                    client = self._server_ssl.wrap_socket(client, server_side=True)
+                except OSError as error:
+                    self.errors.append(f"client TLS handshake failed: {error}")
+                    _close(client)
+                    _close(upstream)
+                    with self._lock:
+                        self._write({"record": "tls-error", "ms": accepted_ms, "error": str(error)})
+                        self._lock.notify_all()
+                    continue
+                client.settimeout(None)
+            if self._upstream_ssl is not None:
+                try:
+                    upstream = self._upstream_ssl.wrap_socket(
+                        upstream, server_hostname=self._upstream_hostname
+                    )
+                except OSError as error:
+                    self.errors.append(f"cannot reach broker over TLS: {error}")
+                    _close(client)
+                    _close(upstream)
+                    with self._lock:
+                        self._write(
+                            {"record": "unreachable", "ms": accepted_ms, "error": str(error)}
+                        )
+                        self._lock.notify_all()
+                    continue
             upstream.settimeout(None)
             with self._lock:
                 self._next_id += 1

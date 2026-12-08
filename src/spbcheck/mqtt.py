@@ -37,7 +37,13 @@ class Broker:
     username: str | None = None
     password: str | None = None
     ca_file: str | None = None
+    cert_file: str | None = None
+    key_file: str | None = None
     insecure: bool = False
+
+    def __post_init__(self) -> None:
+        if bool(self.cert_file) != bool(self.key_file):
+            raise BrokerError("cert_file and key_file must be set together")
 
     @property
     def host(self) -> str:
@@ -61,6 +67,9 @@ def load_broker(
     username: str | None = None,
     password_env: str | None = None,
     profiles_file: Path | None = None,
+    ca_file: str | None = None,
+    cert_file: str | None = None,
+    key_file: str | None = None,
 ) -> Broker:
     """Build a broker from a profile in brokers.toml, overridden by explicit options."""
     values: dict[str, Any] = {}
@@ -81,7 +90,21 @@ def load_broker(
         if password_env not in os.environ:
             raise BrokerError(f"environment variable {password_env} is not set")
         values["password"] = os.environ[password_env]
-    unknown = set(values) - {"url", "username", "password", "ca_file", "insecure"}
+    if ca_file is not None:
+        values["ca_file"] = ca_file
+    if cert_file is not None:
+        values["cert_file"] = cert_file
+    if key_file is not None:
+        values["key_file"] = key_file
+    unknown = set(values) - {
+        "url",
+        "username",
+        "password",
+        "ca_file",
+        "cert_file",
+        "key_file",
+        "insecure",
+    }
     if unknown:
         raise BrokerError(f"unknown broker settings: {', '.join(sorted(unknown))}")
     return Broker(**values)
@@ -155,10 +178,14 @@ class Connection:
             self._client.username_pw_set(broker.username, broker.password)
         if broker.tls:
             context = ssl.create_default_context(cafile=broker.ca_file)
+            if broker.cert_file and broker.key_file:
+                context.load_cert_chain(certfile=broker.cert_file, keyfile=broker.key_file)
             if broker.insecure:
                 context.check_hostname = False
                 context.verify_mode = ssl.CERT_NONE
             self._client.tls_set_context(context)  # pyright: ignore[reportUnknownMemberType]
+        elif broker.ca_file or broker.cert_file:
+            raise BrokerError("TLS files require an mqtts:// or ssl:// broker URL")
         self._connected = threading.Event()
         self._connect_result: ReasonCode | None = None
         self._subscribed: queue.Queue[int] = queue.Queue()
