@@ -98,6 +98,10 @@ def test_tap_cli_rejects_incomplete_tls_options(tmp_path: Path) -> None:
     assert runner.invoke(app, ["tap", "127.0.0.1:1883", "--tls-cert", cert]).exit_code == 2
     assert runner.invoke(app, ["tap", "127.0.0.1:1883", "--tls-client-ca", cert]).exit_code == 2
     assert runner.invoke(app, ["tap", "127.0.0.1:1883", "--upstream-cert", cert]).exit_code == 2
+    assert (
+        runner.invoke(app, ["tap", "127.0.0.1:1883", "--upstream-host", "broker.local"]).exit_code
+        == 2
+    )
 
 
 def test_example_profile_file_has_no_secrets() -> None:

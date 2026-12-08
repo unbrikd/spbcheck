@@ -352,6 +352,16 @@ def test_tls_and_mtls_through_the_tap() -> None:
                 with pytest.raises(BrokerError):
                     Connection(no_client_cert, timeout=3.0).connect()
 
+                # A stalled client that never sends a TLS ClientHello must not block another client
+                # or delay tap.stop().
+                with socket.create_connection(("127.0.0.1", tap.port)):
+                    second = Connection(via, timeout=3.0)
+                    second.connect()
+                    second.close()
+                    tap.wait_for(lambda t: not t.checker.connections)
+                started_stop = time.monotonic()
+            assert time.monotonic() - started_stop < 2.0
+
             # Plain URL with TLS files is refused before connecting.
             with pytest.raises(BrokerError, match="mqtts://"):
                 Connection(Broker("mqtt://127.0.0.1:1883", ca_file=str(pki["ca"])))
