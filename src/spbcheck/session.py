@@ -142,8 +142,7 @@ class NodeSession:
     births: int = 0
     rebirth_requested: bool = False
     uses_aliases: bool = False
-    data_seen: bool = False
-    birthed_devices: set[str] = field(default_factory=set[str])
+    unborn_data_devices: set[str] = field(default_factory=set[str])
     dead_bdseq: int | None = None
     rebirth_pending_ns: int | None = None
     pending_dbirths: set[str] = field(default_factory=set[str])
@@ -356,7 +355,7 @@ class SessionTracker:
                 else session.devices.get(device, DeviceSession()).metrics
             )
             info = metrics.get(name)
-            if info is not None:
+            if info is not None and info.alias == alias:
                 types[alias] = info.datatype
         catalog = (
             session.metrics
@@ -492,7 +491,8 @@ class SessionTracker:
             ):
                 result.violations.append(Violation("birth-alias-missing", metric.name))
             if metric.alias is not None:
-                if metric.alias in aliases:
+                owner = aliases.get(metric.alias)
+                if owner is not None and owner != (device, metric.name):
                     result.violations.append(
                         Violation(
                             "alias-duplicate", f"alias {metric.alias} reused by {metric.name}"
@@ -546,8 +546,7 @@ class SessionTracker:
         session.rebirth_requested = False
         session.bdseq = value
         session.last_seq = None
-        session.data_seen = False
-        session.birthed_devices = set()
+        session.unborn_data_devices = set()
         if session.rebirth_pending_ns is not None:
             # A requested rebirth must re-birth every device that was online.
             session.pending_dbirths = {d for d, dev in previous_devices.items() if dev.online}
@@ -603,13 +602,13 @@ class SessionTracker:
             return
         self._sequence(result, session, topic, payload)
         assert topic.device is not None
-        if session.data_seen and topic.device not in session.birthed_devices:
+        if topic.device in session.unborn_data_devices:
             result.violations.append(
                 Violation("dbirth-after-data", f"{topic.device} was born after DATA")
             )
-        session.birthed_devices.add(topic.device)
+            session.unborn_data_devices.discard(topic.device)
         session.pending_dbirths.discard(topic.device)
-        aliases = {a: owner for a, owner in session.aliases.items() if owner[0] != topic.device}
+        aliases = dict(session.aliases)
         catalog = self._catalog(result, session, topic.device, payload, aliases)
         session.aliases = aliases
         session.devices[topic.device] = DeviceSession(catalog)
@@ -645,11 +644,12 @@ class SessionTracker:
             self._rebirth_offline(result, session, topic)
             return
         self._sequence(result, session, topic, payload)
-        session.data_seen = True
         self._rebirth_actions(result, session, topic)
         if not payload.metrics:
             result.violations.append(Violation("data-empty", f"{topic.message_type} is empty"))
         if self._unborn(session, topic):
+            if topic.device is not None and topic.device not in session.devices:
+                session.unborn_data_devices.add(topic.device)
             result.violations.append(
                 Violation("data-device-offline", f"DDATA before DBIRTH for {topic.device}")
             )
