@@ -430,12 +430,35 @@ def test_data_form_rules() -> None:
 def test_dbirth_after_data_breaks_birth_order() -> None:
     tracker = SessionTracker()
     tracker.observe(nbirth())
-    tracker.observe(ndata(1))
+    assert codes(tracker, ddata(1)) == ["data-device-offline"]
     assert codes(tracker, dbirth(2)) == ["dbirth-after-data"]
-    # A later rebirth of an already-born device is fine.
+    # A device attached later in a running session may birth after other devices' DATA,
+    # as long as it uses fresh aliases not claimed by another metric in the session.
     tracker = born()
     tracker.observe(ndata(2))
     assert codes(tracker, dbirth(3)) == []
+    other = raw(
+        f"DBIRTH/{N}/D2",
+        Payload(
+            timestamp=T,
+            seq=4,
+            metrics=[Metric("Flow", alias=3, datatype=DataType.FLOAT, value=1.0, timestamp=T)],
+        ),
+        strip=False,
+    )
+    assert codes(tracker, other) == []
+    # Reusing a device's own retired alias for a different metric within the same NBIRTH
+    # session violates node-wide alias uniqueness.
+    reused = raw(
+        f"DBIRTH/{N}/D",
+        Payload(
+            timestamp=T,
+            seq=5,
+            metrics=[Metric("Pressure", alias=2, datatype=DataType.FLOAT, value=2.0, timestamp=T)],
+        ),
+        strip=False,
+    )
+    assert codes(tracker, reused) == ["alias-duplicate"]
 
 
 def test_ddeath_needs_timestamp() -> None:

@@ -289,7 +289,7 @@ CODES: dict[str, CodeSpec] = {
     ),
     "dbirth-after-data": CodeSpec(
         E,
-        "A device's first DBIRTH of the session comes after NDATA or DDATA.",
+        "A device's first DBIRTH of the session arrived after DDATA for that device.",
         _ids("payloads-dbirth-order", "payloads-ndata-order", "payloads-ddata-order"),
     ),
     "property-type-invalid": CodeSpec(
