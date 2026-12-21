@@ -1,0 +1,21 @@
+# Exercise typed properties on both kinds of birth and a subsequent rebirth.
+group: factory
+node: station
+node_metrics:
+  - name: nameplate/ManufacturerName
+    datatype: String
+    value: Example
+    properties: {readOnly: true}
+devices:
+  - id: meter
+    metrics:
+      - name: Line/Voltage
+        datatype: Float
+        value: 230.5
+        properties:
+          engUnit: V
+          minimum: {type: INT32, value: 0}
+          maximum: 300.0
+steps:
+  - {action: data, device: meter, values: {Line/Voltage: 231.0}}
+  - {action: rebirth}

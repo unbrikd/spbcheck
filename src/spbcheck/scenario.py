@@ -32,6 +32,7 @@ from spbcheck.codec import (
     Payload,
     Value,
     encode,
+    property_from_json,
     value_from_json,
 )
 from spbcheck.topic import DEVICE_TYPES, MessageType, check_segment
@@ -73,12 +74,23 @@ class MetricSpec(_Strict):
     name: str
     datatype: ValueType
     value: Any = None
+    properties: dict[str, Any] = Field(default_factory=dict[str, Any])
     alias: int | None = Field(default=None, ge=0)
     writable: bool = False
     #: How the node answers a write to it (see `NodeSimulator`); `ack` is a correct node.
     answer: Literal["ack", "none", "duplicate", "wrong-id", "wrong-value"] = "ack"
     #: Seconds before the answer goes out.
     answer_delay: float = Field(default=0, ge=0)
+
+    @field_validator("properties")
+    @classmethod
+    def _properties(cls, raw: dict[str, Any]) -> dict[str, Any]:
+        try:
+            properties = {key: property_from_json(value) for key, value in raw.items()}
+            encode(Payload(metrics=[Metric(properties=properties)]))
+        except (CodecError, TypeError, OverflowError) as error:
+            raise ValueError(f"invalid birth properties: {error}") from error
+        return properties
 
     @property
     def initial(self) -> Value:

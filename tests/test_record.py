@@ -11,7 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from spbcheck.cli import app
-from spbcheck.codec import DataType, decode
+from spbcheck.codec import DataType, Typed, decode
 from spbcheck.record import START_MS, record
 from spbcheck.scenario import load_scenario
 
@@ -27,6 +27,23 @@ def test_committed_recordings_are_current(tmp_path: Path) -> None:
     assert sorted(p.name for p in (ROOT / "recordings").iterdir()) == names
     _, mismatch, errors = filecmp.cmpfiles(tmp_path, ROOT / "recordings", names, shallow=False)
     assert (mismatch, errors) == ([], [])
+
+
+def test_properties_are_repeated_only_on_births() -> None:
+    messages = record(load_scenario(ROOT / "scenarios/birth-properties.yaml"))
+    for index in (0, 3):
+        assert decode(messages[index].payload).metrics[-1].properties == {"readOnly": True}
+        voltage = decode(messages[index + 1].payload).metrics[0]
+        assert voltage.properties == {
+            "engUnit": "V",
+            "minimum": Typed(DataType.INT32, 0),
+            "maximum": 300.0,
+        }
+        assert voltage.value == (230.5 if index == 0 else 231.0)
+    data = decode(messages[2].payload, {2: DataType.FLOAT}).metrics[0]
+    assert data.name is None
+    assert data.alias == 2
+    assert data.properties == {}
 
 
 def test_recording_keeps_order_seq_clock_and_the_will() -> None:

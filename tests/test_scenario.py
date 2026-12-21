@@ -98,6 +98,13 @@ def test_invalid_fault_steps(step: dict[str, object]) -> None:
         Scenario.model_validate(with_sensor(step))
 
 
+@pytest.mark.parametrize("bad", [{"type": "UINT8", "value": 256}, [1], {"type": [], "value": 2}])
+def test_invalid_birth_properties(bad: object) -> None:
+    metric = {"name": "x", "datatype": "Int32", "properties": {"maximum": bad}}
+    with pytest.raises(ValidationError, match="invalid birth properties"):
+        Scenario.model_validate({"group": "g", "node": "n", "node_metrics": [metric]})
+
+
 def test_initial_value_must_fit_its_datatype() -> None:
     with pytest.raises(ValidationError, match="INT32 needs an int"):
         Scenario.model_validate(
