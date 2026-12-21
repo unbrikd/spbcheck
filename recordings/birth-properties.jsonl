@@ -1,0 +1,5 @@
+{"topic": "spBv1.0/factory/NBIRTH/station", "payload": "CILQlf+8MRISCgViZFNlcRiC0JX/vDEgBFgAEiEKFE5vZGUgQ29udHJvbC9SZWJpcnRoGILQlf+8MSALcAASQgoabmFtZXBsYXRlL01hbnVmYWN0dXJlck5hbWUQARiC0JX/vDEgDEoQCghyZWFkT25seRIECAs4AXoHRXhhbXBsZRgA", "qos": 0, "retain": false}
+{"topic": "spBv1.0/factory/DBIRTH/station/meter", "payload": "CIPQlf+8MRJVCgxMaW5lL1ZvbHRhZ2UQAhiD0JX/vDEgCUo1CgdlbmdVbml0CgdtaW5pbXVtCgdtYXhpbXVtEgUIDEIBVhIECAMYABILCAoxAAAAAADAckBlAIBmQxgB", "qos": 0, "retain": false}
+{"topic": "spBv1.0/factory/DDATA/station/meter", "payload": "CITQlf+8MRIOEAIYhNCV/7wxZQAAZ0MYAg==", "qos": 0, "retain": false}
+{"topic": "spBv1.0/factory/NBIRTH/station", "payload": "CIXQlf+8MRISCgViZFNlcRiF0JX/vDEgBFgAEiEKFE5vZGUgQ29udHJvbC9SZWJpcnRoGIXQlf+8MSALcAASQgoabmFtZXBsYXRlL01hbnVmYWN0dXJlck5hbWUQARiF0JX/vDEgDEoQCghyZWFkT25seRIECAs4AXoHRXhhbXBsZRgA", "qos": 0, "retain": false}
+{"topic": "spBv1.0/factory/DBIRTH/station/meter", "payload": "CIbQlf+8MRJVCgxMaW5lL1ZvbHRhZ2UQAhiG0JX/vDEgCUo1CgdlbmdVbml0CgdtaW5pbXVtCgdtYXhpbXVtEgUIDEIBVhIECAMYABILCAoxAAAAAADAckBlAABnQxgB", "qos": 0, "retain": false}

@@ -18,7 +18,10 @@ node_metrics:
 devices:
   - id: phase-a
     metrics:
-      - {name: Voltage, datatype: Float, value: 230.1}
+      - name: Voltage
+        datatype: Float
+        value: 230.1
+        properties: {engUnit: V, minimum: {type: INT32, value: 0}, maximum: 300.0}
       - {name: Current, datatype: Double, value: null}
       - {name: Limit, datatype: Float, value: 16.0, writable: true}
 steps:
@@ -27,6 +30,8 @@ steps:
 ```
 
 Datatypes are the scalar types (Int8 to UUID), Bytes and the arrays (Int8Array to DateTimeArray). Write Bytes as `{base64: ...}`, non-finite floats as `{float: nan}` and arrays as lists, e.g. `[1, 2]`. Examples are in `scenarios/`.
+
+Node and device metrics can declare `properties` for every birth and rebirth. Ordinary DATA omits them. Use plain Boolean, integer (Int64), floating-point (Double) or String values, or specify the property type as above. See `scenarios/birth-properties.yaml`.
 
 ## Steps
 

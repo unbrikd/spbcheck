@@ -35,6 +35,7 @@ from spbcheck.probes import (
     probe_primary_host_wait,
     probe_rebirth,
 )
+from spbcheck.record import record
 from spbcheck.scenario import Scenario, SleepStep, load_scenario
 from spbcheck.session import Observation, Severity
 from spbcheck.tap import Tap
@@ -275,6 +276,23 @@ def is_type(message_type: MessageType):
 
 
 # -- payload codec ----------------------------------------------------------------------
+
+
+def test_tahu_reads_simulated_birth_properties(jar: Path, tmp_path: Path) -> None:
+    messages = record(load_scenario(ROOT / "scenarios/birth-properties.yaml"))
+    paths = [tmp_path / f"birth-{i}.bin" for i in (0, 1)]
+    for path, message in zip(paths, messages[:2], strict=True):
+        path.write_bytes(message.payload)
+    result = subprocess.run(
+        java("decode", *map(str, paths), mounts=(tmp_path,)),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=120,
+    )
+    assert [json.loads(line)["payload"] for line in result.stdout.splitlines()] == [
+        payload_to_json(decode(message.payload)) for message in messages[:2]
+    ]
 
 
 def test_tahu_decodes_golden_payloads_like_spbcheck(jar: Path) -> None:

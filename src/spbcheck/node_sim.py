@@ -155,6 +155,7 @@ class NodeSimulator:
             name=name if birth or alias is None else None,
             alias=alias,
             datatype=spec.datatype,
+            properties=spec.properties if birth else {},
             value=value,
             is_null=value is None,
             timestamp=timestamp,
