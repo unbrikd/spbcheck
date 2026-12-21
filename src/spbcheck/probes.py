@@ -25,8 +25,9 @@ from __future__ import annotations
 import json
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 from spbcheck.codec import DataType, Metric, Payload, decode, encode
 from spbcheck.codes import CODES
@@ -96,6 +97,69 @@ class _FakeHost:
 
 
 # -- Edge Node probes ----------------------------------------------------------------
+
+
+def check_broker_walk(
+    taps: Sequence[Sequence[dict[str, Any]]], group: str, node: str, host_id: str
+) -> ProbeResult:
+    """Check a controlled walk through the ordered taps and back to the first broker.
+
+    Capture on one machine from before the first CONNECT through the final NBIRTH.
+    Drive each move with offline STATE; all brokers must be reachable throughout.
+    """
+    result = ProbeResult("broker-walk")
+    if len(taps) < 2:
+        raise ValueError("a walk requires at least two taps")
+    death = str(Topic(MessageType.NDEATH, group, node))
+    birth = str(Topic(MessageType.NBIRTH, group, node))
+    state = str(Topic(MessageType.STATE, host_id=host_id))
+    events = [
+        (i, r)
+        for i, records in enumerate(taps)
+        for r in records
+        if r["record"] in ("packet", "close")
+    ]
+    active: tuple[int, int] | None = None
+    last: dict[int, int] = {}
+    previous = None
+    visits: list[int] = []
+    online = offline = born = died = False
+    for i, r in sorted(events, key=lambda event: event[1]["monotonic_ns"]):
+        key = (i, r["connection"])
+        packet = r.get("type")
+        if packet == "CONNECT" and r.get("will") and r["will"]["topic"] == death:
+            if active is not None:
+                result.fail("descriptor-duplicate", f"CONNECT on {i} while {active} is still open")
+            seq = r["will"].get("bdseq")
+            if seq is None or (previous is not None and seq != (previous + 1) % 256):
+                result.fail("bdseq-not-incremented", f"Will bdSeq {seq} after {previous}")
+            previous = seq
+            active = key
+            online = offline = born = died = False
+            visits.append(i)
+        elif key != active:
+            continue
+        elif packet == "DISCONNECT" or r["record"] == "close":
+            if not (born and offline and died and packet == "DISCONNECT"):
+                result.fail("primary-host-offline-ignored", f"incomplete departure from {i}")
+            active = None
+        elif packet == "PUBLISH" and r["from"] == "broker" and r["topic"] == state:
+            if "online" in r and r["timestamp"] >= last.get(i, 0):
+                last[i] = r["timestamp"]
+                online = r["online"]
+                offline = not online
+        elif packet == "PUBLISH" and r["from"] == "client":
+            if r["topic"] == birth:
+                if not online:
+                    result.fail("primary-host-wait", f"NBIRTH before online STATE on {i}")
+                born = True
+            elif r["topic"] == death:
+                died = offline
+    if visits != [*range(len(taps)), 0] or not born or not online or active is None:
+        result.fail(
+            "primary-host-offline-ignored", f"expected a complete walk and return, saw {visits}"
+        )
+    return result
 
 
 def probe_primary_host_wait(

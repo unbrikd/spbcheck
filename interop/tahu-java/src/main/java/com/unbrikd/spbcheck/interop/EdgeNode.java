@@ -64,12 +64,11 @@ final class EdgeNode implements MetricHandler, ClientCallback {
 	static void run(Config config) throws Exception {
 		EdgeNode edge = new EdgeNode(config);
 		List<MqttServerDefinition> servers = new ArrayList<>();
-		servers.add(new MqttServerDefinition(new MqttServerName("spbcheck"),
-				// The group makes the client id unique per test, so a node still stopping can't take over this one's
-				// connection on a shared broker.
-				new MqttClientId("tahu-edge-" + config.group() + "-" + config.node(), false),
-				new MqttServerUrl(config.url()),
-				config.username(), config.password(), 30, edge.deathTopic));
+		for (String url : config.url().split(",")) {
+			servers.add(new MqttServerDefinition(new MqttServerName("spbcheck-" + servers.size()),
+					new MqttClientId("tahu-edge-" + config.group() + "-" + config.node(), false),
+					new MqttServerUrl(url), config.username(), config.password(), 30, edge.deathTopic));
+		}
 		edge.client = new EdgeClient(edge, edge.node, config.devices(), config.primaryHost(), config.aliases(), 1000L,
 				servers, edge, null);
 		Thread clientThread = new Thread(edge.client, "tahu-edge");

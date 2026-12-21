@@ -249,6 +249,8 @@ class Tap:
 
     def _write(self, record: dict[str, Any]) -> None:
         """Called by the checker, always under `_lock`."""
+        # Several taps on one machine can see a disconnect and reconnect in the same ms.
+        record["monotonic_ns"] = time.monotonic_ns()
         if self._sink is None:
             self.records.append(record)
             return

@@ -24,10 +24,11 @@ from conftest import RestartableBroker, streaming_meter, wire_fields
 from spbcheck.codec import decode, payload_to_json
 from spbcheck.connection import Role
 from spbcheck.golden import command_cases
-from spbcheck.host import Host, rebirth_command
+from spbcheck.host import Host, rebirth_command, state_payload
 from spbcheck.mqtt import Broker, Connection
 from spbcheck.node_sim import NodeSimulator
 from spbcheck.probes import (
+    check_broker_walk,
     probe_host_seq_gap,
     probe_host_state_republish,
     probe_primary_host_offline,
@@ -733,6 +734,70 @@ def test_probe_tahu_edge_waits_for_a_valid_primary_host(
     result = probe_primary_host_wait(broker, name, f"h-{name}", start, settle=3.0)
     assert result.codes == TAHU_EDGE_PROBE_FINDINGS["primary-host-wait"], result.violations
     assert "NBIRTH only after a valid online STATE" in result.notes
+
+
+def test_tahu_broker_walk(
+    jar: Path, broker: Broker, restartable_broker: RestartableBroker, spawn: Spawn
+) -> None:
+    name = group()
+    host_id = f"h-{name}"
+    topic = f"spBv1.0/STATE/{host_id}"
+    second = restartable_broker.broker
+    a, b = Connection(broker), Connection(second)
+
+    def births(tap: Tap, count: int = 1) -> None:
+        tap.wait_for(
+            lambda t: (
+                sum(
+                    r.get("topic") == f"spBv1.0/{name}/DBIRTH/E1/D1" and r.get("from") == "client"
+                    for r in t.records
+                )
+                >= count
+            ),
+            timeout=20,
+        )
+
+    def state(connection: Connection, online: bool) -> None:
+        connection.publish(
+            topic, state_payload(online, time.time_ns() // 1_000_000), qos=1, retain=True
+        )
+
+    with Tap(broker.host, broker.port) as first, Tap(second.host, second.port) as backup:
+        a.connect()
+        b.connect()
+        try:
+            state(a, True)
+            state(b, True)
+            spawn(
+                "edge",
+                {
+                    "SPB_URL": f"tcp://127.0.0.1:{first.port},tcp://127.0.0.1:{backup.port}",
+                    "SPB_GROUP": name,
+                    "SPB_NODE": "E1",
+                    "SPB_PRIMARY_HOST": host_id,
+                    "SPB_RUN_SECONDS": "70",
+                },
+            )
+            births(first)
+            state(a, False)
+            # Tahu compares B's retained STATE with A's newer offline timestamp (F14).
+            backup.wait_for(lambda t: any(r.get("online") is True for r in t.records), timeout=20)
+            with pytest.raises(TimeoutError):
+                backup.wait_for(
+                    lambda t: any(r.get("topic") == f"spBv1.0/{name}/NBIRTH/E1" for r in t.records),
+                    timeout=1,
+                )
+            state(b, True)
+            births(backup)
+            state(b, False)
+            state(a, True)
+            births(first, 2)
+            result = check_broker_walk([first.records, backup.records], name, "E1", host_id)
+            assert result.ok, (result.violations, first.records, backup.records)
+        finally:
+            for connection in (a, b):
+                connection.publish(topic, b"", qos=1, retain=True)
+                connection.close()
 
 
 def test_probe_tahu_edge_follows_its_primary_host_offline(
