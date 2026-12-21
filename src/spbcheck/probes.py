@@ -140,7 +140,7 @@ def check_broker_walk(
         elif key != active:
             continue
         elif packet == "DISCONNECT" or r["record"] == "close":
-            if not (born and offline and died and packet == "DISCONNECT"):
+            if not (born and offline and died and packet == "DISCONNECT" and r["from"] == "client"):
                 result.fail("primary-host-offline-ignored", f"incomplete departure from {i}")
             active = None
         elif packet == "PUBLISH" and r["from"] == "broker" and r["topic"] == state:

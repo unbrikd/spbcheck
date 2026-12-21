@@ -39,7 +39,6 @@ Each difference is pinned by a test (named below), so a change on either side fa
 | F11 | Tahu decodes a UInt8Array byte of 128 or more as a negative number (255 as -1). Its encoder is right. | spbcheck reads 0 to 255. A Tahu bug. | `TAHU_DECODES_DIFFERENTLY` |
 | F12 | Tahu accepts malformed arrays: a wrong value field reads as an empty array, bytes after a BooleanArray's bits are ignored, a last string without its NUL is dropped, and bytes that are not UTF-8 are replaced. A short array costs the metric (F2). | spbcheck rejects the whole payload. | `TAHU_ACCEPTS_INVALID` |
 | F13 | Tahu Java has no UUID property type: it drops a metric with a UUID property and can't encode one. It accepts malformed properties: a repeated key (the last wins), null with a value, a wrong or missing value field (read as a default). It writes UInt32 properties in `long_value` (as F1). | spbcheck reads UUID properties and rejects the whole payload on a malformed property. | `TAHU_CANNOT_READ`, `TAHU_ACCEPTS_INVALID` |
-
 | F14 | Tahu Java's EdgeClient uses one STATE timestamp across brokers. After A goes offline, B's earlier retained online STATE is ignored until a newer message arrives. | Check freshness per broker: each Host connection has its own STATE timestamp. | `test_tahu_broker_walk` |
 
 ## Not covered

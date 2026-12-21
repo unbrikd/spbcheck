@@ -20,7 +20,7 @@ def visit(start: int, seq: int) -> list[dict[str, Any]]:
             "timestamp": start + 1,
         },
         {"type": "PUBLISH", "from": "client", "topic": death},
-        {"type": "DISCONNECT"},
+        {"type": "DISCONNECT", "from": "client"},
     ]
     return [
         dict(p, record="packet", connection=start, monotonic_ns=start + i)
@@ -40,3 +40,10 @@ def test_walk_orders_by_capture_time_and_tracks_each_host_separately() -> None:
     assert "primary-host-wait" in check_broker_walk([first, backup], "G", "N", "H").codes
     first[7]["topic"] = "spBv1.0/STATE/other"
     assert "primary-host-wait" in check_broker_walk([first, backup], "G", "N", "H").codes
+
+
+def test_broker_disconnect_does_not_count_as_a_clean_departure() -> None:
+    first = visit(0, 0) + visit(20, 2)[:3]
+    backup = visit(10, 1)
+    backup[-1]["from"] = "broker"
+    assert "primary-host-offline-ignored" in check_broker_walk([first, backup], "G", "N", "H").codes
