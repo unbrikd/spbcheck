@@ -198,6 +198,10 @@ class ConnectionChecker:
         if isinstance(packet, Connack):
             state.accepted = packet.success
         record = self._packet(state, packet, now_ms, "broker")
+        if isinstance(packet, Publish) and packet.topic.startswith("spBv1.0/STATE/"):
+            fields = _state_json(packet.payload)
+            if fields and fields["timestamp"] >= 0:
+                record.update(online=fields["online"], timestamp=fields["timestamp"])
         if isinstance(packet, Suback) and packet.packet_id in state.subscribed_ms:
             record["after_ms"] = now_ms - state.subscribed_ms.pop(packet.packet_id)
         self._on_record(record)
