@@ -57,16 +57,12 @@ class DataType(IntEnum):
     DATETIMEARRAY = 34
 
 
-#: Valid Sparkplug metric datatypes spbcheck does not carry: `decode` keeps such a metric
-#: with `unsupported` set and does not read or check its value.
-UNSUPPORTED_TYPES = frozenset({DataType.DATASET, DataType.FILE, DataType.TEMPLATE})
-
 ARRAY_TYPES = frozenset(t for t in DataType if t >= DataType.INT8ARRAY)
 
 #: Every datatype spbcheck reads and writes values of.
-VALUE_TYPES = frozenset(DataType) - {DataType.UNKNOWN} - UNSUPPORTED_TYPES
+VALUE_TYPES = frozenset(DataType) - {DataType.UNKNOWN}
 
-SCALAR_TYPES = VALUE_TYPES - ARRAY_TYPES
+SCALAR_TYPES = VALUE_TYPES - ARRAY_TYPES - {DataType.DATASET, DataType.TEMPLATE, DataType.FILE}
 
 #: Fixed-width arrays (Sparkplug 3.0, 6.4.16, Array Types): the element's datatype and its
 #: little-endian `struct` format. BooleanArray and StringArray have their own forms.
@@ -109,7 +105,7 @@ _STRING_TYPES = {DataType.STRING, DataType.TEXT, DataType.UUID}
 #: holds epoch milliseconds.
 ArrayValue = list[int] | list[float] | list[bool] | list[str]
 
-Value = int | float | bool | str | bytes | ArrayValue | None
+Value = int | float | bool | str | bytes | ArrayValue | dict[str, Any] | None
 
 #: Property Value Data Types beyond the basic ones (Sparkplug 3.0, 6.4.16).
 PROPERTY_SET = 20
@@ -202,8 +198,7 @@ class Metric:
     is_historical: bool = False
     is_transient: bool = False
     properties: dict[str, Any] = field(default_factory=dict[str, Any])
-    #: A datatype in UNSUPPORTED_TYPES: the value was not read (`value` stays None).
-    unsupported: bool = False
+    metadata: dict[str, Any] = field(default_factory=dict[str, Any])
     #: Decoder facts used by the session checks; not part of the value model.
     datatype_on_wire: bool = field(default=False, compare=False, repr=False)
     #: Every property, nested ones too: (path, PropertyValue.type or None if absent,
@@ -296,9 +291,124 @@ def _decode_array(datatype: DataType, data: bytes) -> ArrayValue:
     return list(struct.unpack(f"<{len(data) // width}{form}", data))
 
 
-def _encode_value(
-    target: pb.Payload.Metric | pb.Payload.PropertyValue, datatype: DataType, value: Value
-) -> None:
+_Field = (
+    pb.Payload.Metric
+    | pb.Payload.PropertyValue
+    | pb.Payload.DataSet.DataSetValue
+    | pb.Payload.Template.Parameter
+)
+
+
+def _basic(raw: int | str) -> DataType:
+    try:
+        result = DataType[raw] if isinstance(raw, str) else DataType(raw)
+    except (KeyError, ValueError):
+        raise CodecError(f"unknown basic type {raw!r}") from None
+    if result not in PROPERTY_SCALARS:
+        raise CodecError(f"invalid basic type {result.name}")
+    return result
+
+
+def _encode_structure(target: pb.Payload.Metric, datatype: DataType, value: dict[str, Any]) -> None:
+    try:
+        if datatype == DataType.DATASET:
+            table = target.dataset_value
+            if set(value) != {"columns", "types", "rows"} or not all(
+                isinstance(v, list) for v in value.values()
+            ):
+                raise CodecError("DataSet requires columns, types and rows")
+            table.columns.extend(value["columns"])
+            table.types.extend(_basic(t) for t in value["types"])
+            table.num_of_columns = len(table.columns)
+            if not table.types or len(table.types) != len(table.columns):
+                raise CodecError("DataSet column count mismatch")
+            for row in value["rows"]:
+                if len(row) != len(table.types) or not isinstance(row, list):
+                    raise CodecError("DataSet row width mismatch")
+                cells = table.rows.add().elements
+                for index, kind in enumerate(table.types):
+                    _encode_value(cells.add(), _basic(kind), value_from_json(row[index]))
+        else:
+            template = target.template_value
+            if set(value) - {
+                "version",
+                "is_definition",
+                "template_ref",
+                "metrics",
+                "parameters",
+            } or not isinstance(value.get("is_definition"), bool):
+                raise CodecError("invalid Template fields")
+            template.is_definition = value["is_definition"]
+            if "version" in value:
+                template.version = value["version"]
+            if "template_ref" in value:
+                template.template_ref = value["template_ref"]
+            for param in value.get("parameters", []):
+                kind = _basic(param["datatype"])
+                p = template.parameters.add(name=param["name"], type=kind)
+                if "value" in param:
+                    _encode_value(p, kind, value_from_json(param["value"]))
+            members = payload_from_json({"metrics": value["metrics"]})
+            template.metrics.extend(_encode_payload(members, False).metrics)
+            _check_template(template)
+    except (KeyError, AttributeError, TypeError, ValueError, OverflowError) as error:
+        raise CodecError(f"{datatype.name}: {error}") from error
+
+
+def _check_template(t: pb.Payload.Template) -> None:
+    if not t.HasField("is_definition") or (
+        t.HasField("template_ref") if t.is_definition else not t.template_ref
+    ):
+        raise CodecError("Template needs is_definition and only instances need a reference")
+    for names in ([m.name for m in t.metrics], [p.name for p in t.parameters]):
+        if any(not name for name in names) or len(names) != len(set(names)):
+            raise CodecError("missing or duplicate Template name")
+
+
+def _decode_structure(source: pb.Payload.Metric, datatype: DataType) -> dict[str, Any]:
+    if datatype == DataType.DATASET:
+        table = source.dataset_value
+        if (
+            not table.types
+            or len(table.types) != len(table.columns)
+            or table.num_of_columns != len(table.types)
+        ):
+            raise CodecError("DataSet column count mismatch")
+        types = [_basic(t) for t in table.types]
+        rows: list[list[Any]] = []
+        for row in table.rows:
+            if len(row.elements) != len(types):
+                raise CodecError("DataSet row width mismatch")
+            rows.append(
+                [
+                    value_to_json(_decode_value(cell, kind, "DataSet cell"))
+                    for cell, kind in zip(row.elements, types, strict=True)
+                ]
+            )
+        return {"columns": list(table.columns), "types": [t.name for t in types], "rows": rows}
+    t = source.template_value
+    _check_template(t)
+    result: dict[str, Any] = {"is_definition": t.is_definition}
+    if t.HasField("version"):
+        result["version"] = t.version
+    if t.HasField("template_ref"):
+        result["template_ref"] = t.template_ref
+    params: list[dict[str, Any]] = []
+    for param in t.parameters:
+        kind = _basic(param.type)
+        item: dict[str, Any] = {"name": param.name, "datatype": kind.name}
+        if param.WhichOneof("value"):
+            item["value"] = value_to_json(_decode_value(param, kind, "Template parameter"))
+        params.append(item)
+    if params:
+        result["parameters"] = params
+    result["metrics"] = payload_to_json(_decode_payload(pb.Payload(metrics=t.metrics), {}, False))[
+        "metrics"
+    ]
+    return result
+
+
+def _encode_value(target: _Field, datatype: DataType, value: Value) -> None:
     if datatype in _INT_RANGES:
         number = _check_int(datatype, value)
         if datatype in _INT32_FIELD:
@@ -320,7 +430,13 @@ def _encode_value(
         if not isinstance(value, str):
             raise CodecError(f"{datatype.name} needs a str")
         target.string_value = value
-    elif datatype is DataType.BYTES and isinstance(target, pb.Payload.Metric):
+    elif (
+        datatype in (DataType.DATASET, DataType.TEMPLATE)
+        and isinstance(target, pb.Payload.Metric)
+        and isinstance(value, dict)
+    ):
+        _encode_structure(target, datatype, value)
+    elif datatype in (DataType.BYTES, DataType.FILE) and isinstance(target, pb.Payload.Metric):
         if not isinstance(value, bytes):
             raise CodecError("Bytes needs bytes")
         target.bytes_value = value
@@ -330,9 +446,7 @@ def _encode_value(
         raise CodecError(f"datatype {datatype.name} is not supported by spbcheck")
 
 
-def _decode_value(
-    source: pb.Payload.Metric | pb.Payload.PropertyValue, datatype: DataType, where: str
-) -> Value:
+def _decode_value(source: _Field, datatype: DataType, where: str) -> Value:
     kind = source.WhichOneof("value")
     if kind is None or kind == "extension_value":
         raise CodecError(f"{where} has no value and is not null")
@@ -354,6 +468,9 @@ def _decode_value(
         DataType.DOUBLE: "double_value",
         DataType.BOOLEAN: "boolean_value",
         DataType.BYTES: "bytes_value",
+        DataType.FILE: "bytes_value",
+        DataType.DATASET: "dataset_value",
+        DataType.TEMPLATE: "template_value",
     }.get(datatype, "string_value" if datatype in _STRING_TYPES else None)
     if datatype in ARRAY_TYPES:
         expected = "bytes_value"
@@ -363,6 +480,8 @@ def _decode_value(
         raise CodecError(f"{where}: {datatype.name} carries {kind}, expected {expected}")
     if isinstance(source, pb.Payload.Metric) and datatype in ARRAY_TYPES:
         return _decode_array(datatype, source.bytes_value)
+    if isinstance(source, pb.Payload.Metric) and datatype in (DataType.DATASET, DataType.TEMPLATE):
+        return _decode_structure(source, datatype)
     result: Value = getattr(source, kind)
     return result
 
@@ -463,6 +582,10 @@ def encode(payload: Payload, *, strip_datatypes: bool = False) -> bytes:
     DATA and CMD messages (a SHOULD NOT: datatypes belong in births). The value is still
     checked against `Metric.datatype`.
     """
+    return _encode_payload(payload, strip_datatypes).SerializeToString()
+
+
+def _encode_payload(payload: Payload, strip_datatypes: bool) -> pb.Payload:
     message = pb.Payload()
     if payload.timestamp is not None:
         message.timestamp = payload.timestamp
@@ -488,15 +611,18 @@ def encode(payload: Payload, *, strip_datatypes: bool = False) -> bytes:
             target.is_transient = True
         if metric.properties:
             _encode_set(target.properties, metric.properties)
-        if metric.unsupported:
-            raise CodecError(f"metric {metric.name!r} is unsupported: it has no value to encode")
+        if metric.metadata:
+            try:
+                target.metadata.CopyFrom(pb.Payload.MetaData(**metric.metadata))
+            except (TypeError, ValueError, OverflowError) as error:
+                raise CodecError(f"invalid metadata: {error}") from error
         if metric.is_null or metric.value is None:
             target.is_null = True
         else:
             if metric.datatype is None:
                 raise CodecError(f"metric {metric.name!r} has a value but no datatype")
             _encode_value(target, metric.datatype, metric.value)
-    return message.SerializeToString()
+    return message
 
 
 def _check_limits(data: bytes, message: pb.Payload, limits: DecodeLimits) -> None:
@@ -527,7 +653,13 @@ def _check_limits(data: bytes, message: pb.Payload, limits: DecodeLimits) -> Non
         raise CodecError(f"{len(message.metrics)} metrics, limit {limits.metrics}")
     text(message.uuid, "uuid", limits.value_bytes)
     text(message.body, "body", limits.value_bytes)
-    for index, metric in enumerate(message.metrics):
+    count = 0
+
+    def check_metric(index: int, metric: pb.Payload.Metric, depth: int) -> None:
+        nonlocal count
+        count += 1
+        if count > limits.metrics or depth > limits.depth:
+            raise CodecError("Template exceeds metric count or depth limit")
         where = metric.name or f"metric {index}"
         text(metric.name, f"{where}: name", limits.name_bytes)
         kind = metric.WhichOneof("value")
@@ -535,8 +667,25 @@ def _check_limits(data: bytes, message: pb.Payload, limits: DecodeLimits) -> Non
             text(metric.string_value, f"{where}: value", limits.value_bytes)
         elif kind == "bytes_value":
             text(metric.bytes_value, f"{where}: value", limits.value_bytes)
+        elif kind == "dataset_value":
+            text(metric.dataset_value.SerializeToString(), where, limits.value_bytes)
+            for col in metric.dataset_value.columns:
+                text(col, where, limits.name_bytes)
+        elif kind == "template_value":
+            t = metric.template_value
+            text(t.SerializeToString(), where, limits.value_bytes)
+            text(t.template_ref, where, limits.name_bytes)
+            for p in t.parameters:
+                text(p.name, where, limits.name_bytes)
+            for i, member in enumerate(t.metrics):
+                check_metric(i, member, depth + 1)
+        if metric.HasField("metadata"):
+            text(metric.metadata.SerializeToString(), where, limits.value_bytes)
         if metric.HasField("properties"):
-            property_set(metric.properties, 1, where)
+            property_set(metric.properties, depth + 1, where)
+
+    for index, metric in enumerate(message.metrics):
+        check_metric(index, metric, 0)
 
 
 def decode(
@@ -563,6 +712,12 @@ def decode(
         raise CodecError(f"not a Sparkplug B payload: {error}") from error
     if limits is not None:
         _check_limits(data, message, limits)
+    return _decode_payload(message, datatypes or {}, untyped)
+
+
+def _decode_payload(
+    message: pb.Payload, datatypes: dict[int | str, DataType], untyped: bool
+) -> Payload:
     payload = Payload(
         timestamp=message.timestamp if message.HasField("timestamp") else None,
         seq=message.seq if message.HasField("seq") else None,
@@ -592,6 +747,7 @@ def decode(
             is_historical=source.is_historical,
             is_transient=source.is_transient,
             properties=properties,
+            metadata={f.name: v for f, v in source.metadata.ListFields()},
             datatype_on_wire=source.HasField("datatype"),
             property_wire=wire,
         )
@@ -601,8 +757,6 @@ def decode(
             if datatype is None:
                 if not untyped:
                     raise CodecError(f"metric {metric.name or alias!r} has no known datatype")
-            elif datatype in UNSUPPORTED_TYPES:
-                metric.unsupported = True
             else:
                 metric.value = _decode_value(source, datatype, label)
         payload.metrics.append(metric)
@@ -623,11 +777,13 @@ def value_to_json(value: Value) -> Any:
 def value_from_json(value: Any) -> Value:
     if isinstance(value, list):
         items: list[Any] = [value_from_json(item) for item in value]  # pyright: ignore[reportUnknownVariableType]
-        if any(isinstance(item, list | bytes) or item is None for item in items):
+        if any(isinstance(item, list | bytes | dict) or item is None for item in items):
             raise CodecError(f"an array holds only numbers, bools and strings: {value!r}")
         return items
     if isinstance(value, dict):
         form: dict[str, object] = value  # type: ignore[assignment]
+        if "columns" in form or "is_definition" in form:
+            return form
         if "base64" in form:
             return base64.b64decode(str(form["base64"]))
         if "float" in form:
@@ -694,10 +850,10 @@ def payload_to_json(payload: Payload) -> dict[str, Any]:
             item["timestamp"] = metric.timestamp
         if metric.is_null:
             item["is_null"] = True
-        elif metric.unsupported:
-            item["unsupported"] = True
         else:
             item["value"] = value_to_json(metric.value)
+        if metric.metadata:
+            item["metadata"] = metric.metadata
         for flag in ("is_historical", "is_transient"):
             if getattr(metric, flag):
                 item[flag] = True
@@ -731,7 +887,7 @@ def payload_from_json(data: dict[str, Any]) -> Payload:
                 properties={
                     k: property_from_json(v) for k, v in item.get("properties", {}).items()
                 },
-                unsupported=bool(item.get("unsupported", False)),
+                metadata=item.get("metadata", {}),
             )
         )
     return payload

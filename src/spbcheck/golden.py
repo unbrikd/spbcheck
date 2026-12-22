@@ -3,7 +3,7 @@ encoder and decoder; see docs/golden.md).
 
 Each case is a `<name>.bin` protobuf payload and a `<name>.json` expected decode.
 Invalid cases have only `<name>.bin` and an entry in `invalid.json` with the reason.
-Cases in `unsupported/` are decoded but never re-encoded.
+Cases in `structured/` include a complete Template definition and instance.
 """
 
 from __future__ import annotations
@@ -370,10 +370,8 @@ def invalid_cases() -> dict[str, tuple[bytes, str]]:
     }
 
 
-def unsupported_cases() -> dict[str, bytes]:
-    """Valid Sparkplug with datatypes spbcheck does not carry (DataSet, Template, File).
-    Decoders keep every metric and mark those `unsupported`, without a value;
-    nobody re-encodes."""
+def structured_cases() -> dict[str, bytes]:
+    """Build the wire example directly, independently of the codec."""
     birth = pb.Payload(timestamp=T, seq=0)
     birth.metrics.add(name="bdSeq", datatype=DataType.INT64, long_value=3, timestamp=T)
     birth.metrics.add(
@@ -387,12 +385,22 @@ def unsupported_cases() -> dict[str, bytes]:
     table.dataset_value.columns.append("c")
     table.dataset_value.types.append(DataType.INT32)
     table.dataset_value.rows.add().elements.add(int_value=7)
+    definition = birth.metrics.add(
+        name="_types_/MotorType", alias=5, datatype=DataType.TEMPLATE, timestamp=T
+    )
+    definition.template_value.is_definition = True
+    definition.template_value.metrics.add(
+        name="rpm", datatype=DataType.INT32, int_value=0, timestamp=T
+    )
     motor = birth.metrics.add(name="Motor", alias=3, datatype=DataType.TEMPLATE, timestamp=T)
+    motor.template_value.is_definition = False
     motor.template_value.template_ref = "MotorType"
-    motor.template_value.metrics.add(name="rpm", datatype=DataType.INT32, int_value=1500)
+    motor.template_value.metrics.add(
+        name="rpm", datatype=DataType.INT32, int_value=1500, timestamp=T
+    )
     birth.metrics.add(
         name="Config", alias=4, datatype=DataType.FILE, bytes_value=b"\x01", timestamp=T
-    )
+    ).metadata.file_name = "config.bin"
     birth.metrics.add(name="Empty", alias=6, datatype=DataType.DATASET, is_null=True, timestamp=T)
     return {"nbirth": birth.SerializeToString()}
 
@@ -535,14 +543,14 @@ def write(directory: Path) -> list[Path]:
         text = json.dumps(payload_to_json(payload), indent=2, ensure_ascii=False) + "\n"
         (directory / f"{name}.json").write_text(text, encoding="utf-8")
         written += [directory / f"{name}.bin", directory / f"{name}.json"]
-    for name, data in unsupported_cases().items():
-        (directory / "unsupported").mkdir(exist_ok=True)
+    for name, data in structured_cases().items():
+        (directory / "structured").mkdir(exist_ok=True)
         text = json.dumps(payload_to_json(decode(data)), indent=2, ensure_ascii=False) + "\n"
-        (directory / "unsupported" / f"{name}.bin").write_bytes(data)
-        (directory / "unsupported" / f"{name}.json").write_text(text, encoding="utf-8")
+        (directory / "structured" / f"{name}.bin").write_bytes(data)
+        (directory / "structured" / f"{name}.json").write_text(text, encoding="utf-8")
         written += [
-            directory / "unsupported" / f"{name}.bin",
-            directory / "unsupported" / f"{name}.json",
+            directory / "structured" / f"{name}.bin",
+            directory / "structured" / f"{name}.json",
         ]
     reasons: dict[str, str] = {}
     for name, (data, reason) in invalid_cases().items():

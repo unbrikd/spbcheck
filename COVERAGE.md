@@ -15,13 +15,13 @@ Statuses:
 
 | Role | covered | partial | planned | service-test | out-of-scope | total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Edge Node | 129 | 0 | 30 | 1 | 4 | 164 |
+| Edge Node | 159 | 0 | 0 | 1 | 4 | 164 |
 | Host Application | 75 | 0 | 0 | 9 | 2 | 86 |
-| Infrastructure and shared payload rules | 32 | 0 | 1 | 4 | 1 | 38 |
+| Infrastructure and shared payload rules | 33 | 0 | 0 | 4 | 1 | 38 |
 | MQTT Server | 0 | 0 | 0 | 0 | 11 | 11 |
-| **All** | **236** | **0** | **31** | **14** | **18** | **299** |
+| **All** | **267** | **0** | **0** | **14** | **18** | **299** |
 
-MUST and MUST NOT requirements: 282; covered 230, partial 0.
+MUST and MUST NOT requirements: 282; covered 261, partial 0.
 
 ## Edge Node
 
@@ -123,39 +123,39 @@ MUST and MUST NOT requirements: 282; covered 230, partial 0.
 | `payloads-metric-propertyvalue-type-req` | MUST | covered | `property-type-invalid` |
 | `payloads-propertyset-quality-value-type` | MUST | covered | `quality-invalid` |
 | `payloads-propertyset-quality-value-value` | MUST | covered | `quality-invalid` |
-| `payloads-dataset-column-size` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-dataset-column-num-headers` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-dataset-types-def` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-dataset-types-num` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-dataset-types-type` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-dataset-types-value` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-dataset-parameter-type-req` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-dataset-value` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-definition-nbirth-only` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-definition-is-definition` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-definition-ref` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-definition-members` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-definition-nbirth` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-definition-parameters` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
+| `payloads-dataset-column-size` | MUST | covered | `payload-invalid` |
+| `payloads-dataset-column-num-headers` | MUST | covered | `payload-invalid` |
+| `payloads-dataset-types-def` | MUST | covered | `payload-invalid` |
+| `payloads-dataset-types-num` | MUST | covered | `payload-invalid` |
+| `payloads-dataset-types-type` | MUST | covered | `payload-invalid` |
+| `payloads-dataset-types-value` | MUST | covered | `payload-invalid` |
+| `payloads-dataset-parameter-type-req` | MUST | covered | `payload-invalid` |
+| `payloads-template-dataset-value` | MUST | covered | `payload-invalid` |
+| `payloads-template-definition-nbirth-only` | MUST | covered | `template-invalid` |
+| `payloads-template-definition-is-definition` | MUST | covered | `payload-invalid` |
+| `payloads-template-definition-ref` | MUST | covered | `payload-invalid` |
+| `payloads-template-definition-members` | MUST | covered | `template-invalid` |
+| `payloads-template-definition-nbirth` | MUST | covered | `template-invalid` |
+| `payloads-template-definition-parameters` | MUST | covered | `template-invalid` |
 | `payloads-template-definition-parameters-default` | MAY | out-of-scope | A permission (MAY): there is nothing to violate. spbcheck accepts both forms. |
-| `payloads-template-instance-is-definition` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-instance-ref` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-instance-members` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-instance-members-birth` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
+| `payloads-template-instance-is-definition` | MUST | covered | `payload-invalid` |
+| `payloads-template-instance-ref` | MUST | covered | `payload-invalid` |
+| `payloads-template-instance-members` | MUST | covered | `template-invalid` |
+| `payloads-template-instance-members-birth` | MUST | covered | `template-invalid` |
 | `payloads-template-instance-members-data` | MAY | out-of-scope | A permission (MAY): there is nothing to violate. spbcheck accepts both forms. |
 | `payloads-template-instance-parameters` | MAY | out-of-scope | A permission (MAY): there is nothing to violate. spbcheck accepts both forms. |
-| `payloads-template-version` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-ref-definition` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-ref-instance` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-is-definition` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-is-definition-definition` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-is-definition-instance` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-parameter-name-required` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-parameter-name-type` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-parameter-value-type` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-parameter-type-value` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-parameter-type-req` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
-| `payloads-template-parameter-value` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
+| `payloads-template-version` | MUST | covered | `payload-invalid` |
+| `payloads-template-ref-definition` | MUST | covered | `payload-invalid` |
+| `payloads-template-ref-instance` | MUST | covered | `payload-invalid` |
+| `payloads-template-is-definition` | MUST | covered | `payload-invalid` |
+| `payloads-template-is-definition-definition` | MUST | covered | `payload-invalid` |
+| `payloads-template-is-definition-instance` | MUST | covered | `payload-invalid` |
+| `payloads-template-parameter-name-required` | MUST | covered | `payload-invalid` |
+| `payloads-template-parameter-name-type` | MUST | covered | `payload-invalid` |
+| `payloads-template-parameter-value-type` | MUST | covered | `payload-invalid` |
+| `payloads-template-parameter-type-value` | MUST | covered | `payload-invalid` |
+| `payloads-template-parameter-type-req` | MUST | covered | `payload-invalid` |
+| `payloads-template-parameter-value` | MUST | covered | `payload-invalid` |
 | `payloads-nbirth-timestamp` | MUST | covered | `timestamp-missing` |
 | `payloads-nbirth-seq` | MUST | covered | `seq-missing` |
 | `payloads-nbirth-bdseq` | MUST | covered | `nbirth-bdseq-missing` |
@@ -306,7 +306,7 @@ MUST and MUST NOT requirements: 282; covered 230, partial 0.
 | `topic-structure-namespace-device-id-associated-message-types` | MUST | covered | `topic-invalid` |
 | `topic-structure-namespace-device-id-non-associated-message-types` | MUST NOT | covered | `topic-invalid` |
 | `topics-nbirth-metric-reqs` | MUST | covered | `metric-unknown` |
-| `topics-nbirth-templates` | MUST | planned | Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported. |
+| `topics-nbirth-templates` | MUST | covered | `template-invalid` |
 | `topics-nbirth-bdseq-increment` | MUST | covered | `bdseq-reused` |
 | `topics-dbirth-metric-reqs` | MUST | covered | `metric-unknown` |
 | `host-topic-phid-death-payload-timestamp-connect` | MUST | covered | `will-timestamp-not-current` |

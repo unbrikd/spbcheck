@@ -108,8 +108,13 @@ final class Golden {
 		if (payload.getBody() != null) {
 			result.set("body", bytes(payload.getBody()));
 		}
-		ArrayNode metrics = result.putArray("metrics");
-		for (Metric metric : payload.getMetrics()) {
+		result.set("metrics", metrics(payload.getMetrics()));
+		return result;
+	}
+
+	private static ArrayNode metrics(List<Metric> source) {
+		ArrayNode metrics = NODES.arrayNode();
+		for (Metric metric : source) {
 			ObjectNode item = metrics.addObject();
 			if (metric.getName() != null) {
 				item.put("name", metric.getName());
@@ -127,6 +132,9 @@ final class Golden {
 				item.put("is_null", true);
 			} else {
 				item.set("value", value(metric.getDataType(), metric.getValue()));
+				if (metric.getValue() instanceof org.eclipse.tahu.message.model.File file) {
+					item.putObject("metadata").put("file_name", file.getFileName());
+				}
 			}
 			if (Boolean.TRUE.equals(metric.isHistorical())) {
 				item.put("is_historical", true);
@@ -139,7 +147,7 @@ final class Golden {
 				item.set("properties", propertySet(properties).get("set"));
 			}
 		}
-		return result;
+		return metrics;
 	}
 
 	/** {"set": {...}} with sorted keys; see property(). */
@@ -181,6 +189,33 @@ final class Golden {
 	}
 
 	private static JsonNode value(MetricDataType type, Object value) {
+		if (value instanceof org.eclipse.tahu.message.model.File file) {
+			return bytes(file.getBytes());
+		}
+		if (value instanceof org.eclipse.tahu.message.model.DataSet table) {
+			ObjectNode result = NODES.objectNode();
+			table.getColumnNames().forEach(result.putArray("columns")::add);
+			ArrayNode types = result.putArray("types");
+			table.getTypes().forEach(t -> types.add(t.toString().toUpperCase()));
+			ArrayNode rows = result.putArray("rows");
+			for (List<Object> row : table.getRowsAsLists()) {
+				ArrayNode cells = rows.addArray();
+				row.forEach(cell -> cells.add(value(null, cell)));
+			}
+			return result;
+		}
+		if (value instanceof org.eclipse.tahu.message.model.Template template) {
+			ObjectNode result = NODES.objectNode().put("is_definition", template.isDefinition());
+			if (!template.isDefinition()) result.put("template_ref", template.getTemplateRef());
+			if (template.getVersion() != null && !template.getVersion().isEmpty()) result.put("version", template.getVersion());
+			for (var p : template.getParameters()) {
+				ObjectNode param = result.withArray("parameters").addObject().put("name", p.getName())
+					.put("datatype", p.getType().toString().toUpperCase());
+				if (p.getValue() != null) param.set("value", value(null, p.getValue()));
+			}
+			result.set("metrics", metrics(template.getMetrics()));
+			return result;
+		}
 		if (value instanceof Object[] items) {
 			ArrayNode list = NODES.arrayNode();
 			for (Object item : items) {

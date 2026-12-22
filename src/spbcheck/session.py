@@ -20,6 +20,7 @@ from spbcheck.codec import (
     Metric,
     Payload,
     Typed,
+    Value,
     decode,
     payload_to_json,
 )
@@ -131,6 +132,7 @@ class DeviceSession:
 
 @dataclass
 class NodeSession:
+    templates: dict[str, dict[str, Any]] = field(default_factory=dict[str, dict[str, Any]])
     online: bool = False
     bdseq: int | None = None
     last_seq: int | None = None
@@ -457,6 +459,12 @@ class SessionTracker:
         aliases: dict[int, tuple[str | None, str]],
     ) -> dict[str, MetricInfo]:
         catalog: dict[str, MetricInfo] = {}
+        if device is None:
+            session.templates = {
+                m.name.removeprefix("_types_/"): m.value
+                for m in payload.metrics
+                if m.name and isinstance(m.value, dict) and m.value.get("is_definition")
+            }
         folded: dict[str, str] = {}
         for other in [session.metrics] if device is not None else []:
             folded.update({name.lower(): name for name in other})
@@ -502,7 +510,38 @@ class SessionTracker:
                 elif owner is None:
                     aliases[metric.alias] = (device, metric.name)
             catalog[metric.name] = MetricInfo(metric.name, metric.datatype, metric.alias)
+            self._template(result, session, metric.value, birth=True, node=device is None)
         return catalog
+
+    @staticmethod
+    def _template(
+        result: Observation, session: NodeSession, value: Value, *, birth: bool, node: bool
+    ) -> None:
+        if not isinstance(value, dict) or "is_definition" not in value:
+            return
+        for member in value["metrics"]:
+            if member.get("datatype") == "TEMPLATE":
+                SessionTracker._template(
+                    result, session, member.get("value"), birth=birth, node=False
+                )
+        if value["is_definition"]:
+            if not birth or not node:
+                result.violations.append(Violation("template-invalid", "definition outside NBIRTH"))
+            return
+        ref = value["template_ref"]
+        definition = session.templates.get(ref)
+        if definition is None:
+            result.violations.append(Violation("template-invalid", f"unknown Template {ref}"))
+            return
+        for key in ("metrics", "parameters"):
+            expected = {item["name"]: item.get("datatype") for item in definition.get(key, [])}
+            supplied = {item["name"]: item.get("datatype") for item in value.get(key, [])}
+            if not supplied.items() <= expected.items() or (
+                birth and key == "metrics" and supplied != expected
+            ):
+                result.violations.append(
+                    Violation("template-invalid", f"{ref}: {key} disagree with NBIRTH")
+                )
 
     # -- handlers --------------------------------------------------------
 
@@ -682,6 +721,7 @@ class SessionTracker:
                         f"{info.name} is {metric.datatype.name}, birth said {info.datatype.name}",
                     )
                 )
+            self._template(result, session, metric.value, birth=False, node=topic.device is None)
             self._run_checks(result, "data_metric", topic, metric, info.name)
 
     @staticmethod

@@ -30,6 +30,28 @@ def _ignore(_text: str) -> None:
     pass
 
 
+def _current(old: Value, update: Value) -> Value:
+    """DATA may omit unchanged members at any level; the next birth must contain them."""
+    if not (
+        isinstance(update, dict)
+        and isinstance(old, dict)
+        and update.get("template_ref")
+        and update.get("template_ref") == old.get("template_ref")
+    ):
+        return update
+    current = {**old, **update}
+    for key in ("metrics", "parameters"):
+        fields = {item["name"]: item for item in old.get(key, [])}
+        for item in update.get(key, []):
+            name = item["name"]
+            if item.get("datatype") == "TEMPLATE" and "value" in item and name in fields:
+                item = {**item, "value": _current(fields[name].get("value"), item["value"])}
+            fields[name] = item
+        if fields:
+            current[key] = list(fields.values())
+    return current
+
+
 def now_ms() -> int:
     return time.time_ns() // 1_000_000
 
@@ -156,6 +178,7 @@ class NodeSimulator:
             alias=alias,
             datatype=spec.datatype,
             properties=spec.properties if birth else {},
+            metadata=spec.metadata,
             value=value,
             is_null=value is None,
             timestamp=timestamp,
@@ -368,6 +391,8 @@ class NodeSimulator:
         *,
         retain: bool = False,
         timestamps: bool = True,
+        metric_timestamps: bool = True,
+        historical: bool = False,
         datatypes: dict[str, DataType] | None = None,
         aliases: dict[str, int] | None = None,
         properties: dict[str, dict[str, object]] | None = None,
@@ -384,11 +409,12 @@ class NodeSimulator:
         with self._lock:
             timestamp = self.clock() if timestamps else None
             for name, value in values.items():
-                if remember and name not in datatypes:
-                    self.values[(device, name)] = value
+                if remember and not historical and name not in datatypes:
+                    self.values[(device, name)] = _current(self.values[(device, name)], value)
             metrics: list[Metric] = []
             for name, value in values.items():
-                metric = self._metric(device, name, False, timestamp)
+                metric = self._metric(device, name, False, timestamp if metric_timestamps else None)
+                metric.is_historical = historical
                 metric.value = value
                 metric.is_null = value is None
                 metric.properties = properties.get(name, {})
@@ -462,6 +488,8 @@ class NodeSimulator:
                     step.device,
                     retain=step.retain,
                     timestamps=step.timestamps,
+                    metric_timestamps=step.metric_timestamps,
+                    historical=step.historical,
                     datatypes=step.datatypes,
                     aliases=step.aliases,
                 )

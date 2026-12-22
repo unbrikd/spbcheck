@@ -64,3 +64,6 @@ spbcheck record scenarios/*.yaml --output recordings
 ```
 
 Plays each scenario without a broker and writes what a Host would receive: one `{topic, payload, qos, retain}` line per message. The clock is fixed, so the output is the same on every run. A test fails when `recordings/` is stale.
+## Structured metrics
+
+See `scenarios/structured.yaml` for a DataSet with ordered columns, types and rows, a File with base64 bytes and metadata, and a Template definition and instance. Member metrics use the golden JSON form. A partial update changes only the named members in the next birth. A `data` step with `historical: true` leaves current values alone. To omit only the metric timestamps while keeping the payload timestamp, use `metric_timestamps: false`.

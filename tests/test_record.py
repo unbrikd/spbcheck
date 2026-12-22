@@ -13,7 +13,8 @@ from typer.testing import CliRunner
 from spbcheck.cli import app
 from spbcheck.codec import DataType, Typed, decode
 from spbcheck.record import START_MS, record
-from spbcheck.scenario import load_scenario
+from spbcheck.scenario import Scenario, load_scenario
+from spbcheck.session import SessionTracker
 
 ROOT = Path(__file__).parents[1]
 SCENARIOS = sorted((ROOT / "scenarios").glob("*.yaml"))
@@ -27,6 +28,35 @@ def test_committed_recordings_are_current(tmp_path: Path) -> None:
     assert sorted(p.name for p in (ROOT / "recordings").iterdir()) == names
     _, mismatch, errors = filecmp.cmpfiles(tmp_path, ROOT / "recordings", names, shallow=False)
     assert (mismatch, errors) == ([], [])
+
+
+def test_partial_updates_and_history_on_rebirth() -> None:
+    messages = record(load_scenario(ROOT / "scenarios/structured.yaml"))
+    original = decode(messages[1].payload).metrics
+    types: dict[int | str, DataType] = {
+        m.alias: m.datatype for m in original if m.alias is not None and m.datatype is not None
+    }
+    update = decode(messages[2].payload, types).metrics[0].value
+    assert isinstance(update, dict)
+    assert len(update["metrics"]) == 1
+    assert decode(messages[3].payload, types).metrics[0].is_historical
+    drive, table, config = decode(messages[5].payload).metrics
+    assert isinstance(drive.value, dict)
+    assert [m["value"] for m in drive.value["metrics"]] == [1600, True]
+    assert table.value == original[1].value
+    assert config.value == b"\x00\x01\xff"
+
+
+def test_nested_template_changes_survive_rebirth(nested_template: Scenario) -> None:
+    messages = record(nested_template)
+    tracker = SessionTracker()
+    assert [v.code for message in messages for v in tracker.observe(message).violations] == []
+    latest = decode(messages[-1].payload).metrics[-1].value
+    assert isinstance(latest, dict)
+    assert [(m["name"], m["value"]) for m in latest["metrics"][0]["value"]["metrics"]] == [
+        ("speed", 3),
+        ("power", 2),
+    ]
 
 
 def test_properties_are_repeated_only_on_births() -> None:

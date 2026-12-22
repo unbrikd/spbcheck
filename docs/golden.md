@@ -6,7 +6,7 @@
 | --- | --- |
 | `<case>.bin` + `<case>.json` | A valid payload and its expected decode. |
 | `invalid_<case>.bin` | Must be rejected as a whole. `invalid.json` gives each reason. |
-| `unsupported/` | Valid payloads with DataSet, Template or File metrics. Decoders keep the metric, marked `"unsupported": true`, without a value. |
+| `structured/` | NBIRTH with a DataSet, Template definition and instance, and a File. Compare decoded values with Tahu Java and round-trip the wire fields. |
 | `commands/` | NCMD and DCMD writes, with and without datatypes. `datatypes.json` stands in for the birth. |
 | `limits/` | Payloads at and just over the limits in `limits.toml`. `limits.json` says which must be accepted. |
 

@@ -3,7 +3,7 @@ import json
 import pytest
 
 from spbcheck.codec import DataType, Metric, Payload, encode
-from spbcheck.golden import GOLDEN_LIMITS, unsupported_cases
+from spbcheck.golden import GOLDEN_LIMITS, structured_cases
 from spbcheck.proto import sparkplug_b_pb2 as pb
 from spbcheck.session import REBIRTH, Message, SessionTracker, Severity, Violation
 
@@ -64,16 +64,33 @@ def test_clean_session_has_no_violations() -> None:
     assert not tracker.node(G, N).online
 
 
-def test_unsupported_datatypes_cost_nothing_but_their_values() -> None:
-    """A birth with DataSet, Template, File and array metrics is valid Sparkplug: the node
-    is online, and DATA for such a metric by alias is not a fault."""
+def test_structures_and_partial_template_updates() -> None:
     tracker = SessionTracker()
-    birth = Message(f"spBv1.0/{G}/NBIRTH/{N}", unsupported_cases()["nbirth"])
+    birth = Message(f"spBv1.0/{G}/NBIRTH/{N}", structured_cases()["nbirth"])
     assert codes(tracker, birth) == []
     assert tracker.node(G, N).online
     data = pb.Payload(timestamp=T, seq=1)
-    data.metrics.add(alias=2, timestamp=T).dataset_value.num_of_columns = 0
+    instance = data.metrics.add(alias=3, timestamp=T).template_value
+    instance.is_definition = False
+    instance.template_ref = "MotorType"
     assert codes(tracker, Message(f"spBv1.0/{G}/NDATA/{N}", data.SerializeToString())) == []
+    data.seq = 2
+    instance.metrics.add(name="unknown", datatype=3, int_value=1)
+    assert codes(tracker, Message(f"spBv1.0/{G}/NDATA/{N}", data.SerializeToString())) == [
+        "template-invalid"
+    ]
+
+
+def test_nested_instance_needs_a_known_definition() -> None:
+    birth = pb.Payload.FromString(structured_cases()["nbirth"])
+    for m in birth.metrics[4:6]:
+        nested = m.template_value.metrics.add(
+            name="sensor", datatype=DataType.TEMPLATE
+        ).template_value
+        nested.is_definition = False
+        nested.template_ref = "unknown"
+    message = Message(f"spBv1.0/{G}/NBIRTH/{N}", birth.SerializeToString())
+    assert "template-invalid" in codes(SessionTracker(), message)
 
 
 def test_seq_wraps_at_256() -> None:
