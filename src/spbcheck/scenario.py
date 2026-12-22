@@ -93,6 +93,12 @@ class MetricSpec(_Strict):
             raise ValueError(f"invalid birth properties: {error}") from error
         return properties
 
+    @field_validator("metadata")
+    @classmethod
+    def _metadata(cls, raw: dict[str, Any]) -> dict[str, Any]:
+        encode(Payload(metrics=[Metric(metadata=raw)]))
+        return raw
+
     @property
     def initial(self) -> Value:
         return typed_value(self.name, self.datatype, self.value)

@@ -22,6 +22,42 @@ MOSQUITTO_IMAGE = (
 )
 
 
+@pytest.fixture
+def nested_template() -> Scenario:
+    speed = {"name": "speed", "datatype": "INT32", "value": 1, "timestamp": 1700000000000}
+    power = {**speed, "name": "power", "value": 2}
+    drive = {"is_definition": False, "template_ref": "Drive", "metrics": [speed, power]}
+    field = {"name": "drive", "datatype": "TEMPLATE", "value": drive, "timestamp": 1700000000000}
+    pump = {"is_definition": False, "template_ref": "Pump", "metrics": [field]}
+    update = {**drive, "metrics": [{**speed, "value": 3}]}
+    return Scenario.model_validate(
+        {
+            "group": "G",
+            "node": "N",
+            "node_metrics": [
+                {
+                    "name": "Drive",
+                    "datatype": "TEMPLATE",
+                    "value": {"is_definition": True, "metrics": [speed, power]},
+                },
+                {
+                    "name": "Pump",
+                    "datatype": "TEMPLATE",
+                    "value": {"is_definition": True, "metrics": [field]},
+                },
+                {"name": "sample", "datatype": "TEMPLATE", "value": pump},
+            ],
+            "steps": [
+                {
+                    "action": "data",
+                    "values": {"sample": {**pump, "metrics": [{**field, "value": update}]}},
+                },
+                {"action": "rebirth"},
+            ],
+        }
+    )
+
+
 def _free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

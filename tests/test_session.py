@@ -81,6 +81,18 @@ def test_structures_and_partial_template_updates() -> None:
     ]
 
 
+def test_nested_instance_needs_a_known_definition() -> None:
+    birth = pb.Payload.FromString(structured_cases()["nbirth"])
+    for m in birth.metrics[4:6]:
+        nested = m.template_value.metrics.add(
+            name="sensor", datatype=DataType.TEMPLATE
+        ).template_value
+        nested.is_definition = False
+        nested.template_ref = "unknown"
+    message = Message(f"spBv1.0/{G}/NBIRTH/{N}", birth.SerializeToString())
+    assert "template-invalid" in codes(SessionTracker(), message)
+
+
 def test_seq_wraps_at_256() -> None:
     tracker = SessionTracker()
     tracker.observe(nbirth())

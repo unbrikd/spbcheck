@@ -278,10 +278,11 @@ def is_type(message_type: MessageType):
 # -- payload codec ----------------------------------------------------------------------
 
 
-def test_tahu_reads_simulated_birth_properties(jar: Path, tmp_path: Path) -> None:
-    messages = record(load_scenario(ROOT / "scenarios/birth-properties.yaml"))
-    paths = [tmp_path / f"birth-{i}.bin" for i in (0, 1)]
-    for path, message in zip(paths, messages[:2], strict=True):
+def test_tahu_reads_simulated_births(jar: Path, tmp_path: Path, nested_template: Scenario) -> None:
+    messages = record(load_scenario(ROOT / "scenarios/birth-properties.yaml"))[:2]
+    messages.append(record(nested_template)[-1])
+    paths = [tmp_path / f"birth-{i}.bin" for i in range(len(messages))]
+    for path, message in zip(paths, messages, strict=True):
         path.write_bytes(message.payload)
     result = subprocess.run(
         java("decode", *map(str, paths), mounts=(tmp_path,)),
@@ -291,7 +292,7 @@ def test_tahu_reads_simulated_birth_properties(jar: Path, tmp_path: Path) -> Non
         timeout=120,
     )
     assert [json.loads(line)["payload"] for line in result.stdout.splitlines()] == [
-        payload_to_json(decode(message.payload)) for message in messages[:2]
+        payload_to_json(decode(message.payload)) for message in messages
     ]
 
 

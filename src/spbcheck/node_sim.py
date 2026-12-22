@@ -30,6 +30,28 @@ def _ignore(_text: str) -> None:
     pass
 
 
+def _current(old: Value, update: Value) -> Value:
+    """DATA may omit unchanged members at any level; the next birth must contain them."""
+    if not (
+        isinstance(update, dict)
+        and isinstance(old, dict)
+        and update.get("template_ref")
+        and update.get("template_ref") == old.get("template_ref")
+    ):
+        return update
+    current = {**old, **update}
+    for key in ("metrics", "parameters"):
+        fields = {item["name"]: item for item in old.get(key, [])}
+        for item in update.get(key, []):
+            name = item["name"]
+            if item.get("datatype") == "TEMPLATE" and "value" in item and name in fields:
+                item = {**item, "value": _current(fields[name].get("value"), item["value"])}
+            fields[name] = item
+        if fields:
+            current[key] = list(fields.values())
+    return current
+
+
 def now_ms() -> int:
     return time.time_ns() // 1_000_000
 
@@ -388,20 +410,7 @@ class NodeSimulator:
             timestamp = self.clock() if timestamps else None
             for name, value in values.items():
                 if remember and not historical and name not in datatypes:
-                    old = self.values[(device, name)]
-                    if (
-                        isinstance(value, dict)
-                        and isinstance(old, dict)
-                        and value.get("template_ref")
-                        and value.get("template_ref") == old.get("template_ref")
-                    ):
-                        value = {**old, **value}
-                        for key in ("metrics", "parameters"):
-                            if key in old:
-                                merged = {m["name"]: m for m in old[key]}
-                                merged.update({m["name"]: m for m in value[key]})
-                                value[key] = list(merged.values())
-                    self.values[(device, name)] = value
+                    self.values[(device, name)] = _current(self.values[(device, name)], value)
             metrics: list[Metric] = []
             for name, value in values.items():
                 metric = self._metric(device, name, False, timestamp if metric_timestamps else None)

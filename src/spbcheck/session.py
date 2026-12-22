@@ -20,6 +20,7 @@ from spbcheck.codec import (
     Metric,
     Payload,
     Typed,
+    Value,
     decode,
     payload_to_json,
 )
@@ -509,16 +510,20 @@ class SessionTracker:
                 elif owner is None:
                     aliases[metric.alias] = (device, metric.name)
             catalog[metric.name] = MetricInfo(metric.name, metric.datatype, metric.alias)
-            self._template(result, session, metric, birth=True, node=device is None)
+            self._template(result, session, metric.value, birth=True, node=device is None)
         return catalog
 
     @staticmethod
     def _template(
-        result: Observation, session: NodeSession, metric: Metric, *, birth: bool, node: bool
+        result: Observation, session: NodeSession, value: Value, *, birth: bool, node: bool
     ) -> None:
-        value = metric.value
         if not isinstance(value, dict) or "is_definition" not in value:
             return
+        for member in value["metrics"]:
+            if member.get("datatype") == "TEMPLATE":
+                SessionTracker._template(
+                    result, session, member.get("value"), birth=birth, node=False
+                )
         if value["is_definition"]:
             if not birth or not node:
                 result.violations.append(Violation("template-invalid", "definition outside NBIRTH"))
@@ -716,7 +721,7 @@ class SessionTracker:
                         f"{info.name} is {metric.datatype.name}, birth said {info.datatype.name}",
                     )
                 )
-            self._template(result, session, metric, birth=False, node=topic.device is None)
+            self._template(result, session, metric.value, birth=False, node=topic.device is None)
             self._run_checks(result, "data_metric", topic, metric, info.name)
 
     @staticmethod
