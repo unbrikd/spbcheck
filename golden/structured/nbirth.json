@@ -26,21 +26,66 @@
       "alias": 2,
       "datatype": "DATASET",
       "timestamp": 1700000000000,
-      "unsupported": true
+      "value": {
+        "columns": [
+          "c"
+        ],
+        "types": [
+          "INT32"
+        ],
+        "rows": [
+          [
+            7
+          ]
+        ]
+      }
+    },
+    {
+      "name": "_types_/MotorType",
+      "alias": 5,
+      "datatype": "TEMPLATE",
+      "timestamp": 1700000000000,
+      "value": {
+        "is_definition": true,
+        "metrics": [
+          {
+            "name": "rpm",
+            "datatype": "INT32",
+            "timestamp": 1700000000000,
+            "value": 0
+          }
+        ]
+      }
     },
     {
       "name": "Motor",
       "alias": 3,
       "datatype": "TEMPLATE",
       "timestamp": 1700000000000,
-      "unsupported": true
+      "value": {
+        "is_definition": false,
+        "template_ref": "MotorType",
+        "metrics": [
+          {
+            "name": "rpm",
+            "datatype": "INT32",
+            "timestamp": 1700000000000,
+            "value": 1500
+          }
+        ]
+      }
     },
     {
       "name": "Config",
       "alias": 4,
       "datatype": "FILE",
       "timestamp": 1700000000000,
-      "unsupported": true
+      "value": {
+        "base64": "AQ=="
+      },
+      "metadata": {
+        "file_name": "config.bin"
+      }
     },
     {
       "name": "Empty",

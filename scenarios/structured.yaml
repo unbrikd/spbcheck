@@ -1,0 +1,39 @@
+# A partial Template update, historical sample and fresh birth.
+group: factory
+node: station
+node_metrics:
+  - name: _types_/MotorType
+    datatype: Template
+    value:
+      is_definition: true
+      metrics:
+        - {name: rpm, datatype: INT32, value: 0}
+        - {name: enabled, datatype: BOOLEAN, value: false}
+devices:
+  - id: motor
+    metrics:
+      - name: Drive
+        datatype: Template
+        value:
+          is_definition: false
+          template_ref: MotorType
+          metrics:
+            - {name: rpm, datatype: INT32, value: 1500}
+            - {name: enabled, datatype: BOOLEAN, value: true}
+      - name: Table
+        datatype: DataSet
+        value: {columns: [speed, state], types: [INT32, STRING], rows: [[1500, running]]}
+      - name: Config
+        datatype: File
+        metadata: {file_name: config.bin}
+        value: {base64: 'AAH/'}
+steps:
+  - action: data
+    device: motor
+    values:
+      Drive:
+        is_definition: false
+        template_ref: MotorType
+        metrics: [{name: rpm, datatype: INT32, value: 1600}]
+  - {action: data, device: motor, historical: true, values: {Table: null}}
+  - {action: rebirth}

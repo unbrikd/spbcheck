@@ -49,9 +49,6 @@ requirements:
   tck-id-topic-structure-namespace-duplicate-device-id-across-edge-node:
     status: out-of-scope
     reason: "A permission (MAY): there is nothing to violate. spbcheck accepts both forms."
-  tck-id-topics-nbirth-templates:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
   tck-id-host-topic-phid-death-payload-timestamp-disconnect-with-no-disconnect-packet:
     status: service-test
     reason: "Not observable: an intentional close without DISCONNECT looks like a crash on the wire (the tap checks the DISCONNECT case). Test it inside the Host."
@@ -97,102 +94,12 @@ requirements:
   tck-id-payloads-name-cmd-requirement:
     status: out-of-scope
     reason: "A permission (MAY): there is nothing to violate. spbcheck accepts both forms."
-  tck-id-payloads-dataset-column-size:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-dataset-column-num-headers:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-dataset-types-def:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-dataset-types-num:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-dataset-types-type:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-dataset-types-value:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-dataset-parameter-type-req:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-dataset-value:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-definition-nbirth-only:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-definition-is-definition:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-definition-ref:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-definition-members:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-definition-nbirth:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-definition-parameters:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
   tck-id-payloads-template-definition-parameters-default:
     status: out-of-scope
     reason: "A permission (MAY): there is nothing to violate. spbcheck accepts both forms."
-  tck-id-payloads-template-instance-is-definition:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-instance-ref:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-instance-members:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-instance-members-birth:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
   tck-id-payloads-template-instance-members-data:
     status: out-of-scope
     reason: "A permission (MAY): there is nothing to violate. spbcheck accepts both forms."
   tck-id-payloads-template-instance-parameters:
     status: out-of-scope
     reason: "A permission (MAY): there is nothing to violate. spbcheck accepts both forms."
-  tck-id-payloads-template-version:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-ref-definition:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-ref-instance:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-is-definition:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-is-definition-definition:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-is-definition-instance:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-parameter-name-required:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-parameter-name-type:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-parameter-value-type:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-parameter-type-value:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-parameter-type-req:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."
-  tck-id-payloads-template-parameter-value:
-    status: planned
-    reason: "Template and DataSet values are not checked yet: spbcheck keeps such metrics as unsupported."

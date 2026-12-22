@@ -911,27 +911,18 @@ def test_tahu_decodes_write_commands_with_the_birth_types(jar: Path) -> None:
         assert line.get("payload") == expected, line
 
 
-def test_tahu_reads_every_value_spbcheck_marks_unsupported(jar: Path) -> None:
-    """The unsupported cases are valid Sparkplug: Tahu reads every value of them."""
-    files = sorted((GOLDEN / "unsupported").glob("*.bin"))
+def test_tahu_reads_structured_values(jar: Path) -> None:
+    files = sorted((GOLDEN / "structured").glob("*.bin"))
     result = subprocess.run(
         java("decode", *map(str, files)), capture_output=True, text=True, check=True, timeout=120
     )
     lines = [json.loads(line) for line in result.stdout.splitlines()]
-    assert len(lines) == len(files)
+    assert len(lines) == len(files) > 0
     for line in lines:
         assert "payload" in line, line
         assert "dropped_metrics" not in line, line
-        theirs = line["payload"]["metrics"]
-        ours = payload_to_json(decode((GOLDEN / "unsupported" / line["file"]).read_bytes()))
-        assert [(m["name"], m["datatype"]) for m in theirs] == [
-            (m["name"], m["datatype"]) for m in ours["metrics"]
-        ]
-        assert all(
-            "value" in t
-            for t, m in zip(theirs, ours["metrics"], strict=True)
-            if m.get("unsupported")
-        )
+        ours = payload_to_json(decode((GOLDEN / "structured" / line["file"]).read_bytes()))
+        assert line["payload"] == ours
 
 
 # -- broker restart ----------------------------------------------------------------------

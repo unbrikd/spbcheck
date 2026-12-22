@@ -64,7 +64,12 @@ def test_coverage_is_consistent_and_current() -> None:
             "but codes",
         ),
         (
-            {"tck-id-payloads-template-version": {"status": "partial", "reason": "but no code"}},
+            {
+                "tck-id-payloads-name-cmd-requirement": {
+                    "status": "partial",
+                    "reason": "but no code",
+                }
+            },
             "no code references",
         ),
     ],
@@ -80,7 +85,7 @@ def test_coverage_errors(entry: dict[str, dict[str, str]], message: str) -> None
 
 def test_every_requirement_needs_a_status() -> None:
     base = dict(spec.load_coverage().requirements)
-    base.pop("tck-id-payloads-template-version")
+    base.pop("tck-id-payloads-name-cmd-requirement")
     with pytest.raises(spec.CoverageError, match="no code and no coverage"):
         spec.rows(spec.load_requirements(), spec.CoverageFile(requirements=base))
 

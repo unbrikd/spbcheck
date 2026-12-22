@@ -35,7 +35,7 @@ Each difference is pinned by a test (named below), so a change on either side fa
 | F7 | The Tahu Host passes faulty DATA on as data: unknown alias, wrong datatype, no timestamps, retained. It drops non-protobuf payloads silently. | spbcheck reports each one. Tahu's Host is no judge of faulty DATA. | `TAHU_HOST_FAULT_REBIRTH`, `TAHU_HOST_ACCEPTS_FAULTY_DATA` |
 | F8 | While its Primary Host is offline, Tahu's Edge Node connects without a birth. | Allowed. The tap warns `edge-never-born`. | `test_probe_tahu_edge_follows_its_primary_host_offline` |
 | F9 | Tahu's Host sends its CONNECT time in the offline STATE of a clean stop; the spec wants the disconnect time. | The tap reports `state-death-timestamp`. | `TAHU_HOST_CLEAN_STOP_TAP_FINDINGS` |
-| F10 | DataSet, Template, File and array metrics used to cost spbcheck the whole payload. | Fixed: DataSet, Template and File metrics are kept as `unsupported`, without a value; arrays are read. | golden `unsupported/nbirth` |
+| F10 | DataSet, Template, File and array metrics used to cost spbcheck the whole payload. | Fixed: each value is decoded and checked. | golden `structured/nbirth` and array cases |
 | F11 | Tahu decodes a UInt8Array byte of 128 or more as a negative number (255 as -1). Its encoder is right. | spbcheck reads 0 to 255. A Tahu bug. | `TAHU_DECODES_DIFFERENTLY` |
 | F12 | Tahu accepts malformed arrays: a wrong value field reads as an empty array, bytes after a BooleanArray's bits are ignored, a last string without its NUL is dropped, and bytes that are not UTF-8 are replaced. A short array costs the metric (F2). | spbcheck rejects the whole payload. | `TAHU_ACCEPTS_INVALID` |
 | F13 | Tahu Java has no UUID property type: it drops a metric with a UUID property and can't encode one. It accepts malformed properties: a repeated key (the last wins), null with a value, a wrong or missing value field (read as a default). It writes UInt32 properties in `long_value` (as F1). | spbcheck reads UUID properties and rejects the whole payload on a malformed property. | `TAHU_CANNOT_READ`, `TAHU_ACCEPTS_INVALID` |
@@ -43,6 +43,5 @@ Each difference is pinned by a test (named below), so a change on either side fa
 
 ## Not covered
 
-- The values inside DataSet, Template and File metrics.
 - Tahu Python and Tahu C.
 - The Sparkplug TCK.

@@ -156,6 +156,7 @@ class NodeSimulator:
             alias=alias,
             datatype=spec.datatype,
             properties=spec.properties if birth else {},
+            metadata=spec.metadata,
             value=value,
             is_null=value is None,
             timestamp=timestamp,
@@ -368,6 +369,8 @@ class NodeSimulator:
         *,
         retain: bool = False,
         timestamps: bool = True,
+        metric_timestamps: bool = True,
+        historical: bool = False,
         datatypes: dict[str, DataType] | None = None,
         aliases: dict[str, int] | None = None,
         properties: dict[str, dict[str, object]] | None = None,
@@ -384,11 +387,25 @@ class NodeSimulator:
         with self._lock:
             timestamp = self.clock() if timestamps else None
             for name, value in values.items():
-                if remember and name not in datatypes:
+                if remember and not historical and name not in datatypes:
+                    old = self.values[(device, name)]
+                    if (
+                        isinstance(value, dict)
+                        and isinstance(old, dict)
+                        and value.get("template_ref")
+                        and value.get("template_ref") == old.get("template_ref")
+                    ):
+                        value = {**old, **value}
+                        for key in ("metrics", "parameters"):
+                            if key in old:
+                                merged = {m["name"]: m for m in old[key]}
+                                merged.update({m["name"]: m for m in value[key]})
+                                value[key] = list(merged.values())
                     self.values[(device, name)] = value
             metrics: list[Metric] = []
             for name, value in values.items():
-                metric = self._metric(device, name, False, timestamp)
+                metric = self._metric(device, name, False, timestamp if metric_timestamps else None)
+                metric.is_historical = historical
                 metric.value = value
                 metric.is_null = value is None
                 metric.properties = properties.get(name, {})
@@ -462,6 +479,8 @@ class NodeSimulator:
                     step.device,
                     retain=step.retain,
                     timestamps=step.timestamps,
+                    metric_timestamps=step.metric_timestamps,
+                    historical=step.historical,
                     datatypes=step.datatypes,
                     aliases=step.aliases,
                 )

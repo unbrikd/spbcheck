@@ -22,7 +22,7 @@ from spbcheck.golden import (
     command_cases,
     invalid_cases,
     limit_cases,
-    unsupported_cases,
+    structured_cases,
     valid_cases,
 )
 from spbcheck.proto import sparkplug_b_pb2 as pb
@@ -53,25 +53,40 @@ def test_write_commands_need_the_birth_types_unless_named_with_a_datatype(name: 
             decode(data)
 
 
-def test_unsupported_datatypes_keep_the_metric_without_its_value() -> None:
-    payload = decode(unsupported_cases()["nbirth"])
-    kept = {m.name: (m.datatype, m.unsupported, m.value) for m in payload.metrics}
-    assert kept["Temperature"] == (DataType.INT32, False, 21)
-    for name, datatype in [
-        ("Table", DataType.DATASET),
-        ("Motor", DataType.TEMPLATE),
-        ("Config", DataType.FILE),
-    ]:
-        assert kept[name] == (datatype, True, None), name
-    assert kept["Empty"] == (DataType.DATASET, False, None)  # a null DataSet is just null
+def test_structured_values_round_trip() -> None:
+    raw = structured_cases()["nbirth"]
+    payload = decode(raw, limits=GOLDEN_LIMITS)
+    assert encode(payload) == raw
+    assert payload.metrics[3].value == {"columns": ["c"], "types": ["INT32"], "rows": [[7]]}
+    assert payload.metrics[6].metadata == {"file_name": "config.bin"}
     assert payload_from_json(payload_to_json(payload)) == payload
-    # DATA without datatypes: the birth's type says the value is not read.
     data = pb.Payload()
     data.metrics.add(alias=5, bytes_value=b"\x01\x00\x00\x00")
     decoded = decode(data.SerializeToString(), {5: DataType.FILE})
-    assert decoded.metrics[0].unsupported
-    with pytest.raises(CodecError, match="no value to encode"):
-        encode(payload)
+    assert decoded.metrics[0].value == b"\x01\x00\x00\x00"
+
+
+@pytest.mark.parametrize(
+    "fault", ["width", "count", "type", "definition", "ref", "property", "properties"]
+)
+def test_invalid_structures(fault: str) -> None:
+    birth = pb.Payload.FromString(structured_cases()["nbirth"])
+    table = birth.metrics[3].dataset_value
+    instance = birth.metrics[5].template_value
+    if fault == "width":
+        table.rows.add()
+    elif fault == "count":
+        table.num_of_columns = 2
+    elif fault == "type":
+        table.types[0] = 16
+    elif fault == "definition":
+        instance.ClearField("is_definition")
+    elif fault == "ref":
+        instance.ClearField("template_ref")
+    else:
+        birth.metrics[2].datatype = 20 if fault == "property" else 21
+    with pytest.raises(CodecError):
+        decode(birth.SerializeToString())
 
 
 def _array_bytes(datatype: DataType, value: object) -> bytes:

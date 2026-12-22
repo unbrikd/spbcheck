@@ -74,6 +74,7 @@ class MetricSpec(_Strict):
     name: str
     datatype: ValueType
     value: Any = None
+    metadata: dict[str, Any] = Field(default_factory=dict[str, Any])
     properties: dict[str, Any] = Field(default_factory=dict[str, Any])
     alias: int | None = Field(default=None, ge=0)
     writable: bool = False
@@ -117,6 +118,8 @@ class DataStep(_Strict):
     retain: bool = False
     #: False leaves out the payload and metric timestamps.
     timestamps: bool = True
+    metric_timestamps: bool = True
+    historical: bool = False
     #: Send these metrics as another datatype than their birth declared.
     datatypes: dict[str, ValueType] = Field(default_factory=dict[str, DataType])
     #: Send these metrics under another alias than their birth declared.

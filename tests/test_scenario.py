@@ -50,7 +50,7 @@ def test_array_metrics_take_lists() -> None:
     "change",
     [
         {"group": "a/b"},
-        {"node_metrics": [{"name": "x", "datatype": "dataset"}]},
+        {"node_metrics": [{"name": "x", "datatype": "dataset", "value": 1}]},
         {"node_metrics": [{"name": "x", "datatype": "nope"}]},
         {"node_metrics": [{"name": "x", "datatype": "Int8Array", "value": [300]}]},
         {"node_metrics": [{"name": "x", "datatype": "Int8Array", "value": 1}]},
